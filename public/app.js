@@ -47,6 +47,8 @@
   let originalPlan = null;
   let activeChoices = null;
   let adjustment = null;
+  let cardMove = null;
+  const cardWindowCache = new WeakMap();
   let standardShortEnabled;
   let switchShortEnabled;
   let chartTipAnchor = null;
@@ -387,6 +389,16 @@
 
   function drawAdjustment() {
     for (const [request, isCurrent] of pendingRequests) if (!isCurrent()) request.abort();
+    const moveStatus = get('chart-move-status');
+    let moveMessage = cardMove ? t(cardMove.message, { number: cardMove.number,
+      time: cardMove.at == null ? '' : dateLabel(cardMove.at) }) : '';
+    if (cardMove?.linked?.length) {
+      const changes = cardMove.linked.map(({ number, at, kind }) =>
+        (number ? t('第 {number} 张', { number }) : renewalLabel(kind)) + ' ' + dateLabel(at));
+      moveMessage += ' ' + t('同步调整：{changes}', { changes: changes.join(t('、')) });
+    }
+    moveStatus.hidden = !moveMessage;
+    if (moveStatus.textContent !== moveMessage) moveStatus.textContent = moveMessage;
     restorePlan.hidden = !originalPlan || lastPlan.result === originalPlan;
     let trigger;
     for (const button of ticketActions.querySelectorAll('.ticket-adjust')) {
@@ -454,6 +466,8 @@
     originalPlan = null;
     activeChoices = null;
     adjustment = null;
+    cardMove = null;
+    get('chart-move-hint').hidden = true;
     drawAdjustment();
   }
 
@@ -502,6 +516,7 @@
   function toggleAdjustment(action) {
     const choices = activeChoices?.get(String(action));
     if (adjustment?.action !== action && !canAdjust(choices?.[-1]) && !canAdjust(choices?.[1])) return;
+    cardMove = null;
     adjustment = adjustment?.action === action ? null : { action, preview: null, pending: false };
     drawAdjustment();
   }
@@ -511,6 +526,91 @@
     adjustment = null;
     drawAdjustment();
     trigger?.focus();
+  }
+
+  function getCardWindows(result, number) {
+    return cardWindowCache.get(result)?.get(number)?.windows ?? null;
+  }
+
+  function loadCardWindows(result, number) {
+    if (!originalPlan || !result.planToken || lastPlan?.result !== result || resultBody.hasAttribute('data-stale')) {
+      return Promise.resolve(null);
+    }
+    let cache = cardWindowCache.get(result);
+    if (!cache) {
+      cache = new Map();
+      cardWindowCache.set(result, cache);
+    }
+    if (cache.has(number)) return cache.get(number).ready;
+    const entry = {};
+    cache.set(number, entry);
+    const notice = { number, message: '正在查找第 {number} 张卡的所有可用时段…' };
+    if (!cardMove?.pending) cardMove = notice;
+    drawAdjustment();
+    const current = () => !!originalPlan && lastPlan?.result === result && !resultBody.hasAttribute('data-stale');
+    entry.ready = requestPlan({ operation: 'windows', plan: result.planToken, action: number }, current, windows => {
+      entry.windows = windows;
+      if (cardMove === notice) cardMove = null;
+      refreshChartWindows(result, number);
+      drawAdjustment();
+    }, error => {
+      notice.message = error.message;
+      drawAdjustment();
+    }).then(() => {
+      if (!entry.windows) cache.delete(number);
+      return entry.windows ?? null;
+    });
+    return entry.ready;
+  }
+
+  async function requestCardMove(result, number, requested) {
+    if (!originalPlan || lastPlan?.result !== result || !result.planToken || resultBody.hasAttribute('data-stale')) return;
+    const move = { number, message: '正在查找等额度时刻…', pending: true };
+    cardMove = move;
+    adjustment = null;
+    drawAdjustment();
+    const windows = await loadCardWindows(result, number);
+    if (cardMove !== move || lastPlan?.result !== result) return;
+    if (!windows?.length) {
+      move.pending = false;
+      move.message = '未能取得可用时段，请重试。';
+      drawAdjustment();
+      return;
+    }
+    const at = nearestCardMinute(windows, requested);
+    if (result.cards.find(card => card.number === number).at === at) {
+      move.pending = false;
+      move.message = '当前时刻已是最近的等额度时刻。';
+      drawAdjustment();
+      return;
+    }
+    requestPlan({ operation: 'move', plan: result.planToken, action: number, at },
+      () => cardMove === move && lastPlan?.result === result, next => {
+        move.pending = false;
+        if (!next) {
+          move.message = '未能应用该时刻，请重试。';
+          drawAdjustment();
+          return;
+        }
+        move.at = next.cards.find(card => card.number === number).at;
+        move.message = move.at === requested ? '第 {number} 张已移至 {time}。' : '最近的等额度时刻为 {time}，已采用。';
+        move.linked = next.cards.filter(card => card.number !== number &&
+          card.at !== result.cards.find(previous => previous.number === card.number)?.at);
+        if (next.renewal && (next.renewal.at !== result.renewal?.at || next.renewal.kind !== result.renewal?.kind)) {
+          move.linked.push(next.renewal);
+        }
+        // Equal-quota moves use the same input, card set and permitted renewal options.
+        const cache = cardWindowCache.get(result);
+        cardWindowCache.set(next, new Map([...cache].filter(([, entry]) => entry.windows)));
+        const restoreFocus = document.activeElement?.dataset.card === String(number);
+        prepareActiveChoices(next);
+        showPlan(next, lastPlan.input);
+        if (restoreFocus) planChart.querySelector(`[data-card="${number}"]`)?.focus({ preventScroll: true });
+      }, error => {
+        move.pending = false;
+        move.message = error.message;
+        drawAdjustment();
+      });
   }
 
   function findAdjustment(direction) {
@@ -641,30 +741,6 @@
     get('plan-rows').replaceChildren(body);
   }
 
-  function chartScale(start, end, periods) {
-    const folds = [];
-    let cursor = start;
-    const edge = 3 * 60;
-    if (periods.length) {
-      for (const period of [...periods, { start: end, end }]) {
-        const gap = period.start - cursor;
-        // Keep a short stretch at the original scale next to each operation.
-        if (gap >= 3 * DAY) folds.push({ start: cursor + edge, end: period.start - edge, saved: gap - DAY });
-        cursor = Math.max(cursor, period.end);
-      }
-    }
-    const length = end - start - folds.reduce((total, fold) => total + fold.saved, 0);
-    function position(at) {
-      let offset = at - start;
-      for (const fold of folds) {
-        if (at <= fold.start) break;
-        offset -= fold.saved * Math.min(1, (at - fold.start) / (fold.end - fold.start));
-      }
-      return offset * 100 / length;
-    }
-    return { folds, position };
-  }
-
   function fitChartTicks() {
     const axis = get('plan-chart-axis');
     const width = axis.clientWidth;
@@ -682,9 +758,9 @@
     }
   }
 
-  function placeChartTooltip() {
+  function placeChartTooltip(anchorElement = chartTipAnchor) {
     if (!chartTipAnchor) return;
-    const anchor = chartTipAnchor.getBoundingClientRect();
+    const anchor = anchorElement.getBoundingClientRect();
     const chart = planChart.getBoundingClientRect();
     const viewport = resultsPanel.getBoundingClientRect();
     const gap = 7;
@@ -716,18 +792,18 @@
 
   function attachChartTooltip(mark, title, time, quota = '') {
     mark.setAttribute('aria-label', title);
-    function show() {
+    function show(displayTime = time, displayQuota = quota, anchor = mark) {
       clearTimeout(chartTipTimer);
       chartTipAnchor?.removeAttribute('aria-describedby');
       chartTipAnchor = mark;
       text('plan-chart-tooltip-title', title);
-      text('plan-chart-tooltip-time', time);
+      text('plan-chart-tooltip-time', displayTime);
       const quotaLine = get('plan-chart-tooltip-quota');
-      quotaLine.textContent = quota;
-      quotaLine.hidden = !quota;
+      quotaLine.textContent = displayQuota;
+      quotaLine.hidden = !displayQuota;
       chartTooltip.hidden = false;
       mark.setAttribute('aria-describedby', chartTooltip.id);
-      placeChartTooltip();
+      placeChartTooltip(anchor);
     }
     mark.addEventListener('pointerenter', event => {
       if (event.pointerType !== 'touch') show();
@@ -735,71 +811,249 @@
     mark.addEventListener('pointerleave', event => {
       if (event.pointerType !== 'touch') releaseChartTooltip(mark);
     });
-    mark.addEventListener('focus', show);
+    mark.addEventListener('focus', () => show());
     mark.addEventListener('blur', () => {
       if (!mark.matches(':hover')) releaseChartTooltip(mark);
     });
-    mark.addEventListener('click', show);
+    mark.addEventListener('click', () => show());
+    return show;
   }
 
-  function renderPlanChart(result, actions) {
-    const { start, end, cards, renewal } = result;
+  // Ranges use inclusive epoch minutes and arrive sorted from the planner.
+  function nearestCardMinute(ranges, at, direction = 0) {
+    if (!ranges?.length) return at;
+    let previous = ranges[0].start;
+    for (const range of ranges) {
+      if (at < range.start) {
+        if (direction > 0) return range.start;
+        if (direction < 0) return previous;
+        return at - previous <= range.start - at ? previous : range.start;
+      }
+      if (at <= range.end) return at;
+      previous = range.end;
+    }
+    return previous;
+  }
+
+  function attachCardDrag(mark, track, result, action, chart, showTooltip) {
+    mark.dataset.card = action.key;
+    mark.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight');
+    mark.setAttribute('aria-describedby', 'chart-move-hint');
+    const isCurrent = () => originalPlan && lastPlan?.result === result && !resultBody.hasAttribute('data-stale');
+    let drag;
+    let suppressClick = false;
+
+    function select() {
+      if (!isCurrent()) return;
+      chart.select(action.key);
+      loadCardWindows(result, action.key);
+    }
+    mark.addEventListener('focus', select);
+    mark.addEventListener('pointerenter', event => {
+      if (isCurrent() && event.pointerType !== 'touch') loadCardWindows(result, action.key);
+    });
+    track.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || !event.isPrimary || drag || !isCurrent()) return;
+      const fromMark = mark.contains(event.target);
+      const fromRange = event.target.closest('.plan-card-range');
+      if (!fromMark && !fromRange) return;
+      event.preventDefault();
+      if (cardMove) {
+        cardMove = null;
+        drawAdjustment();
+      }
+      select();
+      mark.focus({ preventScroll: true });
+      const bounds = track.getBoundingClientRect();
+      const originPercent = (event.clientX - bounds.left) * 100 / bounds.width;
+      suppressClick = false;
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, clientX: event.clientX,
+        offset: fromMark ? chart.scale.position(action.at) - originPercent : 0,
+        fromRange: fromRange && { start: Number(fromRange.dataset.start), end: Number(fromRange.dataset.end) },
+        moved: false, at: action.at };
+      // Capture on the track so loading additional ranges never detaches the pointer's owner.
+      track.setPointerCapture(event.pointerId);
+    });
+
+    function previewAt(clientX) {
+      const bounds = track.getBoundingClientRect();
+      const percent = (clientX - bounds.left) * 100 / bounds.width + drag.offset;
+      let target = chart.scale.minuteAt(percent);
+      if (!drag.moved && drag.fromRange) target = Math.min(Math.max(drag.fromRange.start, target), drag.fromRange.end);
+      const ranges = getCardWindows(result, action.key);
+      drag.at = ranges?.length ? nearestCardMinute(ranges, target) : target;
+      const point = track.querySelector('.plan-card-time');
+      point.style.left = chart.scale.position(drag.at) + '%';
+      showTooltip(dateLabel(drag.at), '', point);
+    }
+    function move(event) {
+      if (event.pointerId !== drag?.id) return;
+      drag.clientX = event.clientX;
+      if (!drag.moved) {
+        const dx = Math.abs(event.clientX - drag.x);
+        if (dx < 4 || dx < Math.abs(event.clientY - drag.y)) return;
+        drag.moved = true;
+        track.classList.add('dragging');
+      }
+      previewAt(event.clientX);
+    }
+    function finish(commit) {
+      if (!drag) return;
+      const { id, at, moved, fromRange } = drag;
+      drag = null;
+      if (track.hasPointerCapture(id)) track.releasePointerCapture(id);
+      track.classList.remove('dragging');
+      if (!moved && !fromRange) {
+        if (commit) showTooltip();
+        return;
+      }
+      suppressClick = true;
+      track.querySelector('.plan-card-time').style.left = chart.scale.position(action.at) + '%';
+      hideChartTooltip();
+      if (commit && isCurrent() && at !== action.at) requestCardMove(result, action.key, at);
+    }
+    track.addEventListener('pointermove', move);
+    track.addEventListener('pointerup', event => {
+      if (event.pointerId !== drag?.id) return;
+      move(event);
+      if (drag.fromRange && !drag.moved) previewAt(event.clientX);
+      finish(true);
+    });
+    for (const type of ['pointercancel', 'lostpointercapture']) {
+      track.addEventListener(type, event => {
+        if (event.pointerId === drag?.id) finish(false);
+      });
+    }
+    track.addEventListener('click', event => {
+      if (suppressClick && event.detail) event.stopImmediatePropagation();
+      suppressClick = false;
+      const range = event.target.closest('.plan-card-range');
+      if (range && !event.detail && isCurrent()) {
+        const at = Math.round((Number(range.dataset.start) + Number(range.dataset.end)) / 2);
+        mark.focus({ preventScroll: true });
+        if (at !== action.at) requestCardMove(result, action.key, at);
+      }
+    }, true);
+    track.addEventListener('keydown', async event => {
+      if (event.key === 'Escape') finish(false);
+      if (drag || !isCurrent() || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      event.preventDefault();
+      const direction = event.key === 'ArrowLeft' ? -1 : 1;
+      const ranges = getCardWindows(result, action.key) ?? await loadCardWindows(result, action.key);
+      if (!ranges?.length || !isCurrent() || !track.contains(document.activeElement)) return;
+      const at = nearestCardMinute(ranges, action.at + direction * 15, direction);
+      if (at !== action.at) requestCardMove(result, action.key, at);
+    });
+
+    return () => { if (drag?.moved) previewAt(drag.clientX); };
+  }
+
+  let refreshChartWindows = () => {};
+  function renderPlanChart(result, actions, announcements) {
+    const { cards, renewal } = result;
     const actionDetails = new Map(actions.map(action => [action.key, action]));
     const periods = cards.map(({ number, window }) => ({
       key: number, label: t('第 {number} 张', { number }), kind: 'card', start: window.start,
-      end: Math.min(window.end + 1, end),
+      end: Math.min(window.end + 1, result.end),
     }));
     if (renewal && renewal.kind !== 'continue') {
       const label = t(renewal.kind === 'switch' ? '更换套餐' : '续订');
       periods.unshift({ key: 'renewal', label, kind: 'renewal', start: renewal.at, end: renewal.at });
     }
-    for (const { type, at, scope } of result.events) {
-      if (type === 'announced') {
-        periods.push({ label: t('公告自动重置'), kind: type, start: at, end: at,
-          time: dateLabel(at), quota: scopeText(scope) });
-      }
+    for (const { at } of announcements) {
+      const applied = result.events.find(event => event.type === 'announced' && event.at === at);
+      let quota = t('未计入本次推演');
+      if (applied) quota = scopeText(applied.scope);
+      else if (at < result.start) quota = t('早于推演起点，未计入额度');
+      else if (at >= result.end) quota = t('已到推演截止时间，未计入额度');
+      periods.push({ label: t('公告自动重置'), kind: 'announced', start: at, end: at,
+        time: dateLabel(at), quota });
     }
     periods.sort((left, right) => left.start - right.start);
-    const { folds, position } = chartScale(start, end, periods);
-    const routine = { label: t('常规使用'), kind: 'routine', start, end,
-      time: windowLabel({ start, end }) + ' · ' + quotaPercent(result.total) };
-    const labels = [];
-    const tracks = [];
-    for (const period of periods.length ? periods : [routine]) {
+    get('plan-detail').hidden = !periods.length;
+    if (!periods.length) return;
+
+    let selected;
+    const chart = { scale: null, select(number) {
+      if (selected !== number) {
+        selected = number;
+        layout();
+      }
+    } };
+    const rows = periods.map(period => {
       const label = document.createElement('span');
       label.textContent = period.label;
-      labels.push(label);
       const track = document.createElement('div');
       track.className = 'plan-chart-track';
       const mark = document.createElement('button');
       mark.type = 'button';
-      const from = position(period.start);
-      const to = position(period.end);
       mark.className = 'plan-chart-mark ' + (period.start === period.end ? 'plan-chart-point ' : 'plan-chart-bar ') + period.kind;
-      mark.style.setProperty('--chart-at', from + '%');
-      mark.style.setProperty('--chart-width', to - from + '%');
       const action = actionDetails.get(period.key);
-      attachChartTooltip(mark, action?.title ?? period.label, action?.value ?? period.time, action?.gain ?? period.quota);
       track.append(mark);
-      tracks.push(track);
-    }
-    get('plan-chart-labels').replaceChildren(...labels);
-    get('plan-chart-tracks').replaceChildren(...tracks);
-    get('plan-chart-folds').replaceChildren(...folds.map(fold => {
-      const band = document.createElement('span');
-      band.className = 'plan-chart-fold';
-      const left = position(fold.start);
-      band.style.left = left + '%';
-      band.style.width = position(fold.end) - left + '%';
-      band.title = windowLabel(fold);
-      return band;
-    }));
-    get('plan-chart-note').hidden = !folds.length;
+      const time = period.kind === 'card' ? [t('当前方案时段 · {window}', { window: action.value }), action.detail].filter(Boolean).join(' · ')
+        : action?.value ?? period.time;
+      const showTooltip = attachChartTooltip(mark, action?.title ?? period.label, time, action?.gain ?? period.quota);
+      const row = { period, label, track, mark };
+      if (period.kind === 'card') {
+        row.options = document.createElement('div');
+        row.options.className = 'plan-card-options';
+        track.append(row.options);
+        row.point = document.createElement('span');
+        row.point.className = 'plan-card-time';
+        row.point.setAttribute('aria-hidden', 'true');
+        track.append(row.point);
+        if (originalPlan && result.planToken) row.syncDrag = attachCardDrag(mark, track, result, action, chart, showTooltip);
+      }
+      return row;
+    });
+    get('plan-chart-labels').replaceChildren(...rows.map(row => row.label));
+    get('plan-chart-tracks').replaceChildren(...rows.map(row => row.track));
 
+    function layout() {
+      const ranges = selected == null ? [] : getCardWindows(result, selected) ?? [];
+      const intervals = [...periods, ...ranges.map(({ start, end }) => ({ start, end: end + 1 }))]
+        .sort((left, right) => left.start - right.start);
+      chart.scale = window.ResetwiseChartScale(intervals);
+      const { position } = chart.scale;
+      for (const { period, label, mark, options, point, syncDrag } of rows) {
+        const from = position(period.start);
+        mark.style.setProperty('--chart-at', from + '%');
+        mark.style.setProperty('--chart-width', position(period.end) - from + '%');
+        if (!point) continue;
+        point.style.left = position(actionDetails.get(period.key).at) + '%';
+        label.classList.toggle('selected-card', period.key === selected);
+        options.replaceChildren();
+        if (period.key === selected) {
+          for (const range of ranges) {
+            const band = document.createElement('button');
+            band.type = 'button';
+            band.className = 'plan-card-range';
+            band.dataset.start = range.start;
+            band.dataset.end = range.end;
+            const left = position(range.start);
+            band.style.left = left + '%';
+            band.style.width = Math.max(0, position(range.end + 1) - left) + '%';
+            const title = t('等额度时段 · {window}', { window: windowLabel(range) });
+            attachChartTooltip(band, actionDetails.get(period.key).title, title);
+            band.setAttribute('aria-label', actionDetails.get(period.key).title + ' · ' + title);
+            options.append(band);
+          }
+          syncDrag?.();
+        }
+      }
+      drawChartAxis(intervals, chart.scale);
+    }
+    refreshChartWindows = (source, number) => {
+      if (source === result && selected === number && originalPlan && lastPlan?.result === result) layout();
+    };
+    layout();
+  }
+
+  function drawChartAxis(periods, { start, end, position }) {
     const sameDay = dateAt(start).toDateString() === dateAt(end).toDateString();
-    const labelAt = at => (sameDay ? clockFormat : dayFormat).format(dateAt(at));
+    const labelAt = at => start === end ? dateLabel(at) : (sameDay ? clockFormat : dayFormat).format(dateAt(at));
     const seen = new Set([labelAt(start), labelAt(end)]);
-    const anchors = periods.length ? periods.flatMap(period => [period.start, period.end]) : [Math.floor((start + end) / 2)];
+    const anchors = periods.flatMap(period => [period.start, period.end]);
     const ticks = [start];
     for (const at of anchors.sort((left, right) => left - right)) {
       const label = labelAt(at);
@@ -808,7 +1062,7 @@
         ticks.push(at);
       }
     }
-    ticks.push(end);
+    if (end !== start) ticks.push(end);
     get('plan-chart-axis').replaceChildren(...ticks.map(at => {
       const tick = document.createElement('span');
       const offset = position(at);
@@ -853,6 +1107,7 @@
   function renderPlanDetail(result, input, actions) {
     hideChartTooltip();
     const expired = result.start >= result.end;
+    get('chart-move-hint').hidden = !result.cards.length || !originalPlan || !result.planToken;
     get('plan-detail').hidden = expired;
     get('plan-breakdown').hidden = expired;
     if (expired) return;
@@ -860,7 +1115,7 @@
     const exampleNote = get('usage-scenario');
     exampleNote.hidden = result.cards.length < 2;
     exampleNote.textContent = t('每张卡的时段以其他操作按示例时刻为准。');
-    renderPlanChart(result, actions);
+    renderPlanChart(result, actions, input.resets);
     renderPlanTimeline(result, input, actions.filter(action => action.at !== null));
     if (usageDetails.open) renderUsageDetails(result, input);
   }
@@ -1206,6 +1461,7 @@
   });
   restorePlan.addEventListener('click', () => {
     if (!originalPlan) return;
+    cardMove = null;
     adjustment = null;
     prepareActiveChoices(originalPlan);
     showPlan(originalPlan, lastPlan.input);

@@ -12,9 +12,10 @@
   <meta property="og:title" content="Codex 重置卡与额度规划器 | Resetwise" data-i18n data-i18n-attribute="content">
   <meta property="og:description" content="计算 Codex 重置卡什么时候用。输入剩余周额度、5 小时窗口、卡片到期和订阅变更，比较用卡与不用卡的预计可用额度。" data-i18n data-i18n-attribute="content">
   <meta property="og:url" content="https://codex-resetwise.vercel.app/">
-  <link rel="stylesheet" href="/style.css?v=21">
-  <script src="/i18n.js?v=30" defer></script>
-  <script src="/app.js?v=40" defer></script>
+  <link rel="stylesheet" href="/style.css?v=26">
+  <script src="/i18n.js?v=35" defer></script>
+  <script src="/chart-scale.js?v=3" defer></script>
+  <script src="/app.js?v=46" defer></script>
 </head>
 <body id="top">
   <header class="topbar">
@@ -268,26 +269,23 @@
             <section class="panel timeline" id="plan-detail" aria-labelledby="usage-title" hidden>
               <div class="section-heading">
                 <h3 id="usage-title" data-i18n>方案时间线</h3>
+                <span id="chart-move-hint" hidden data-i18n>选中卡片查看全部可用时段，拖动可联动调整方案</span>
               </div>
               <figure class="plan-chart" id="plan-chart" aria-label="用卡、订阅变更和公告自动重置时间分布" data-i18n data-i18n-attribute="aria-label">
                 <div class="plan-chart-grid">
                   <div class="plan-chart-labels" id="plan-chart-labels" aria-hidden="true"></div>
                   <div class="plan-chart-plot">
-                    <div class="plan-chart-folds" id="plan-chart-folds" aria-hidden="true"></div>
                     <div class="plan-chart-tracks" id="plan-chart-tracks"></div>
                   </div>
                   <div class="plan-chart-axis" id="plan-chart-axis" aria-hidden="true"></div>
                 </div>
-                <figcaption class="plan-chart-note" id="plan-chart-note" hidden>
-                  <span class="plan-chart-swatch" aria-hidden="true"></span>
-                  <span data-i18n>斜纹表示压缩显示的长间隔</span>
-                </figcaption>
                 <div class="plan-chart-tooltip" id="plan-chart-tooltip" role="tooltip" hidden>
                   <strong id="plan-chart-tooltip-title" aria-hidden="true"></strong>
                   <span id="plan-chart-tooltip-time"></span>
                   <span id="plan-chart-tooltip-quota" hidden></span>
                 </div>
               </figure>
+              <p id="chart-move-status" class="usage-scenario" role="status" hidden></p>
             </section>
           </div>
 

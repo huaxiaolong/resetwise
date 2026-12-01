@@ -382,22 +382,60 @@ details[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px)
 .section-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 5px 15px; flex-wrap: wrap; }
 .section-heading h3, .section-heading h4 { margin: 0; font-size: .99rem; font-weight: 710; }
 .section-heading > span { color: var(--muted); font-size: .74rem; }
-.plan-chart { --fold-fill: repeating-linear-gradient(135deg, #f5f1fb 0 3px, #eae4f5 3px 4px); position: relative; min-width: 0; margin: 14px 0 0; padding: 10px 11px 8px; border: 1px solid #e5dff1; border-radius: 9px; background: #fcfbff; }
+.plan-chart { position: relative; min-width: 0; margin: 14px 0 0; padding: 10px 11px 8px; border: 1px solid #e5dff1; border-radius: 9px; background: #fcfbff; }
 .plan-chart-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 10px; }
 .plan-chart-labels, .plan-chart-tracks { display: grid; grid-auto-rows: 26px; }
 .plan-chart-labels { align-items: center; color: var(--muted); font-size: .75rem; font-weight: 600; }
 .plan-chart-plot, .plan-chart-tracks, .plan-chart-track { position: relative; min-width: 0; }
 .plan-chart-tracks { pointer-events: none; }
 .plan-chart-track::before { position: absolute; inset-inline: 0; top: calc(50% - 1px); border-block-start: 1px solid #d9d0e9; content: ""; }
-.plan-chart-folds { position: absolute; inset: 0; }
-.plan-chart-fold, .plan-chart-swatch { background: var(--fold-fill); }
-.plan-chart-fold { position: absolute; inset-block: 0; border-inline: 1px dashed #c4b7dc; }
 .plan-chart-mark { position: absolute; top: 50%; height: 24px; padding: 0; border: 0; border-radius: 5px; background: transparent; appearance: none; cursor: help; pointer-events: auto; transform: translateY(-50%); }
 .plan-chart-mark::before { position: absolute; top: 50%; background: var(--mark-ink); content: ""; }
 .plan-chart-bar { left: clamp(0px, var(--chart-at), calc(100% - 7px)); width: max(7px, var(--chart-width)); }
 .plan-chart-bar::before { inset-inline: 0; height: 9px; border-radius: 4px; transform: translateY(-50%); }
 .plan-chart-bar::after { position: absolute; inset-block: 0; left: 50%; width: max(100%, 24px); transform: translateX(-50%); content: ""; }
-.plan-chart-bar.routine::before { height: 7px; background: #baaed8; }
+.plan-chart-mark[data-card] { z-index: 1; cursor: grab; touch-action: pan-y pinch-zoom; user-select: none; }
+.plan-chart-labels .selected-card { color: var(--accent); font-weight: 750; }
+.plan-card-options { position: absolute; inset: 0; }
+[data-stale] .plan-card-options { display: none; }
+[data-stale] .plan-chart-mark[data-card] { cursor: help; }
+.plan-card-range {
+  position: absolute;
+  top: 3px;
+  height: 20px;
+  min-width: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: pan-y pinch-zoom;
+  pointer-events: auto;
+  user-select: none;
+}
+.plan-card-range::before {
+  position: absolute;
+  inset: 4px 0;
+  border: 1px dashed var(--accent);
+  border-radius: 4px;
+  background: var(--accent-soft);
+  content: "";
+}
+.plan-card-time {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--paper);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+.plan-chart-track.dragging .plan-chart-mark { cursor: grabbing; }
+.plan-chart-track.dragging { cursor: grabbing; }
+.plan-chart-track.dragging .plan-chart-bar::before { opacity: .45; }
+.plan-chart-track.dragging .plan-card-time { background: var(--accent); box-shadow: 0 0 0 3px var(--paper); }
 .plan-chart-point { left: clamp(5px, var(--chart-at), calc(100% - 5px)); width: 24px; transform: translate(-50%, -50%); }
 .plan-chart-point::before { left: 50%; width: 9px; height: 9px; border-radius: 2px; transform: translate(-50%, -50%) rotate(45deg); box-shadow: 0 0 0 2px #fcfbff; }
 .plan-chart-tooltip { position: absolute; z-index: 2; display: grid; gap: 3px; width: max-content; max-width: min(250px, calc(100% - 12px)); padding: 8px 10px; border-radius: 7px; background: #2d2450; color: white; font-size: .77rem; line-height: 1.4; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; box-shadow: 0 3px 9px #211e3735; }
@@ -409,8 +447,8 @@ details[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px)
 .plan-chart-tick:first-child::before { left: 0; }
 .plan-chart-tick:last-child { transform: translateX(-100%); }
 .plan-chart-tick:last-child::before { left: 100%; }
-.plan-chart-note { display: flex; align-items: center; gap: 6px; margin-block-start: 2px; color: var(--muted); font-size: .72rem; }
-.plan-chart-swatch { width: 14px; height: 9px; flex: none; border-inline: 1px dashed #c4b7dc; }
+.plan-chart-tick:only-child { transform: translateX(-50%); }
+.plan-chart-tick:only-child::before { left: 50%; }
 .plan-sequence { position: relative; display: grid; gap: 7px; margin: 14px 0 0; padding: 0; list-style: none; }
 .plan-sequence:empty { display: none; }
 .plan-sequence:has(.plan-node)::before { position: absolute; inset-block: 8px; inset-inline-start: 6px; border-inline-start: 2px solid #d6cdee; content: ""; }
@@ -496,9 +534,8 @@ details[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px)
     border-color: CanvasText;
     background: var(--mark-fill, CanvasText);
   }
-  .plan-chart-mark::before, .plan-chart-bar.routine::before { forced-color-adjust: none; background: CanvasText; }
+  .plan-chart-mark::before { forced-color-adjust: none; background: CanvasText; }
   .plan-chart-tooltip { border: 1px solid CanvasText; }
-  .plan-chart-fold, .plan-chart-swatch { border-color: CanvasText; }
 }
 
 @media (min-width: 1180px) {

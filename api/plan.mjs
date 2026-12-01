@@ -178,10 +178,19 @@ function operationFor(body) {
     const input = inputForPlan(body.input);
     return { input, search: planner.planReset(input), result: plan => withToken(input, plan) };
   }
-  requireInput(body.operation === 'choices' || body.operation === 'describe');
+  requireInput(['choices', 'describe', 'move', 'windows'].includes(body.operation));
   const context = open(body.plan, 'plan');
   const { input, result } = context;
   checkPlanningSize(input.cards, input.resets);
+  if (body.operation === 'windows' || body.operation === 'move') {
+    requireInput(result.cards.some(card => card.number === body.action));
+    if (body.operation === 'windows') {
+      return { input, search: planner.cardWindows(input, result, body.action), result: windows => windows };
+    }
+    requireInput(minute(body.at));
+    return { input, search: planner.moveCard(input, result, body.action, body.at),
+      result: plan => plan && withToken(input, plan) };
+  }
   if (body.operation === 'choices') {
     const actions = result.cards.map(card => card.number);
     if (result.renewal) actions.push('renewal');

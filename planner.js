@@ -788,6 +788,91 @@
     return null;
   }
 
+  function cardAdjustment(input, result, action) {
+    const { start, accessEnd } = result;
+    const rule = input.card ?? { restart: true };
+    const cards = portfolioCards(input, rule);
+    const times = new Map(result.cards.map(card => [card.number, card.at]));
+    const moves = cards.filter(card => times.has(card.number)).map(card => ({ ...card, at: times.get(card.number) }));
+    const index = moves.findIndex(card => card.number === action);
+    const options = subscriptionOptions(input, start, accessEnd);
+    const current = options.find(option => option.renewal?.kind === result.renewal?.kind);
+    const models = [current, ...options.filter(option => option !== current)].map(option => ({
+      option, model: makeModel(input, start, option.end, option.interruption),
+    }));
+    return { rule, cards, moves, index, models, seed: initialState(input, start, accessEnd > start), total: result.total };
+  }
+
+  function* scheduleCardInRange({ moves, index, seed, total, rule }, model, first, last) {
+    // Propagate the chosen card's bounds to its neighbors in expiry order.
+    const restricted = moves.map((move, i) => ({
+      ...move,
+      from: Math.max(seed.at, rule.from ?? seed.at, i >= index ? first + i - index : seed.at),
+      until: Math.min(model.end, move.until, i <= index ? last + i - index + 1 : model.end),
+    }));
+    if (restricted.some(move => move.from >= move.until)) return null;
+    const match = yield* chooseCards(model, seed, restricted, rule, false, null, total);
+    return match && moves.map((move, i) => ({ ...move, at: match.moves[i].at }));
+  }
+
+  function* moveCard(input, result, action, requested) {
+    const ctx = cardAdjustment(input, result, action);
+    const { moves, index, rule, seed, total, cards } = ctx;
+    if (index < 0 || !Number.isSafeInteger(requested) || moves[index].at === requested) return null;
+    for (const { option, model } of ctx.models) {
+      const { lower, upper } = moveBounds(model, seed, moves, index, rule);
+      let scheduled = moves.map(move => ({ ...move }));
+      scheduled[index].at = requested;
+      if (requested < lower || requested > upper || Math.abs(replay(model, seed, scheduled, rule) - total) > EPSILON) {
+        scheduled = yield* scheduleCardInRange(ctx, model, requested, requested);
+      }
+      if (scheduled) return yield* describePlan({ model, option, moves: scheduled, total },
+        seed, rule, cards, result.baseline, result.accessEnd, false);
+    }
+    return null;
+  }
+
+  function* widenCardWindow(model, seed, moves, index, rule, total) {
+    // Give the selected card room on both sides without losing the witness schedule.
+    for (let other = moves.length - 1; other > index; other--) {
+      moves[other].at = (yield* findingWindow(model, seed, moves, other, rule, total)).end;
+    }
+    for (let other = 0; other < index; other++) {
+      moves[other].at = (yield* findingWindow(model, seed, moves, other, rule, total)).start;
+    }
+  }
+
+  function* cardWindows(input, result, action) {
+    const ctx = cardAdjustment(input, result, action);
+    const { index, moves, rule, seed, total } = ctx;
+    if (index < 0) return [];
+    const found = [];
+    for (const { model } of ctx.models) {
+      const gaps = [{ start: Math.max(seed.at, rule.from ?? seed.at) + index,
+        end: Math.min(model.end, moves[index].until) - 1 }];
+      while (gaps.length) {
+        const gap = gaps.pop();
+        if (gap.start > gap.end) continue;
+        let window = found.find(range => range.end >= gap.start && range.start <= gap.end);
+        if (!window) {
+          const scheduled = yield* scheduleCardInRange(ctx, model, gap.start, gap.end);
+          if (!scheduled) continue;
+          yield* widenCardWindow(model, seed, scheduled, index, rule, total);
+          window = yield* findingWindow(model, seed, scheduled, index, rule, total);
+          found.push(window);
+        }
+        gaps.push({ start: window.end + 1, end: gap.end }, { start: gap.start, end: window.start - 1 });
+      }
+    }
+    const merged = [];
+    for (const window of found.sort((a, b) => a.start - b.start)) {
+      const last = merged.at(-1);
+      if (last && window.start <= last.end + 1) last.end = Math.max(window.end, last.end);
+      else merged.push(window);
+    }
+    return merged;
+  }
+
   function* alternatePlan(input, result, action, direction, { prepare = false } = {}) {
     const isRenewal = action === 'renewal';
     const focused = isRenewal ? result.renewal : result.cards.find(card => card.number === action);
@@ -843,15 +928,7 @@
       const index = moves.findIndex(move => move.number === action);
       const previous = new Map(result.cards.map(card => [card.number, card.at]));
       if (moves.some(move => move.number !== action && previous.get(move.number) !== move.at)) {
-        // Free up the selected card's window after a search that stops at the first matching schedule.
-        for (let other = moves.length - 1; other > index; other--) {
-          const { end } = yield* findingWindow(model, seed, moves, other, rule, total);
-          moves[other].at = end;
-        }
-        for (let other = 0; other < index; other++) {
-          const { start } = yield* findingWindow(model, seed, moves, other, rule, total);
-          moves[other].at = start;
-        }
+        yield* widenCardWindow(model, seed, moves, index, rule, total);
       }
       const window = yield* findingWindow(model, seed, moves, index, rule, total);
       moves[index].at = Math.floor((window.start + window.end) / 2);
@@ -909,7 +986,7 @@
     return yield* searchPortfolio(input);
   }
 
-  const api = { planReset, alternatePlan, describeAlternative };
+  const api = { planReset, alternatePlan, describeAlternative, moveCard, cardWindows };
   if (typeof module === 'object') module.exports = { ...api, weeklyTiers };
   else globalThis.Resetwise = api;
 })();

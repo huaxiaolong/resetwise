@@ -56,7 +56,7 @@ test('serves the page and its assets, with the planner and server files outside 
   const page = await fetch(url);
   assert.equal(page.status, 200);
   assert.doesNotMatch(await page.text(), /src="[^"]*planner\.js/);
-  for (const path of ['/app.js', '/style.css', '/i18n.js']) {
+  for (const path of ['/app.js', '/chart-scale.js', '/style.css', '/i18n.js']) {
     assert.equal((await fetch(url + path)).status, 200);
   }
   for (const path of ['/planner.js', '/server.mjs', '/api/plan.mjs', '/.openai/hosting.json']) {
@@ -127,6 +127,36 @@ test('plans the three-card example and keeps its 916% total when the third card 
     assert.deepEqual(result.cards.map(({ gain }) => gain), [30, 100, 100]);
     assert.deepEqual(result.cards.map(({ number }) => number), [1, 2, 3]);
   }
+});
+
+test('moves a signed card directly to a later equal-quota window', async () => {
+  const original = await solve(example);
+  const target = minute('2026-12-05T08:00');
+  const drop = { operation: 'move', plan: original.planToken, action: 3, at: target };
+  const plan = (await receive(drop)).at(-1).value;
+  assert.equal(plan.cards[2].at, target);
+  assert.equal(plan.total, original.total);
+  assert.deepEqual(plan.renewal, original.renewal);
+  assert.deepEqual(plan.cards.slice(0, 2), original.cards.slice(0, 2));
+  const again = await receive({ ...drop, plan: plan.planToken });
+  assert.equal(again.at(-1).value, null);
+  for (const invalid of [{ action: 'renewal' }, { action: 4 }, { at: target + 0.5 }, { plan: 'invalid' }]) {
+    assert.equal((await post({ ...drop, ...invalid })).status, 400);
+  }
+});
+
+test('returns all card windows and applies a time that needs coordinated card moves', async () => {
+  const start = example.snapshot;
+  const input = { ...example, short: null, long: { remaining: 0, end: start + 10080 },
+    subscription: { ...example.subscription, end: start + 40, renew: false, graceDays: 0 },
+    cards: [card(start + 20, 1), card(start + 30, 2)] };
+  const original = await solve(input);
+  const query = { operation: 'windows', plan: original.planToken, action: 2 };
+  assert.deepEqual((await receive(query)).at(-1).value, [{ start: start + 1, end: start + 29 }]);
+  const moved = (await receive({ ...query, operation: 'move', at: start + 1 })).at(-1).value;
+  assert.deepEqual(moved.cards.map(card => card.at), [start, start + 1]);
+  assert.equal(moved.total, original.total);
+  assert.equal((await post({ ...query, action: 3 })).status, 400);
 });
 
 test('keeps each concurrent request in its own time zone through DST and monthly renewal', async () => {

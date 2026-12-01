@@ -14,6 +14,7 @@ const assets = new Map([
   ['/sitemap.xml', ['sitemap.xml', 'application/xml; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/i18n.js', ['i18n.js', 'text/javascript; charset=utf-8']],
+  ['/chart-scale.js', ['chart-scale.js', 'text/javascript; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
 ]);
 

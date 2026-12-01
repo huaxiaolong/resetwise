@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
-const { planReset, alternatePlan, describeAlternative } = require('./planner.js');
+const { planReset, alternatePlan, describeAlternative, moveCard, cardWindows } = require('./planner.js');
 
 const MINUTE = 60_000;
 const HOUR = 60;
@@ -272,7 +272,7 @@ test('the same planner is available as a regular browser script', () => {
   assert.equal(result.done, true);
   assert.equal(result.value.at, start + 1);
   assert.equal(result.value.total, 110);
-  assert.deepEqual(Object.keys(browser.Resetwise), ['planReset', 'alternatePlan', 'describeAlternative']);
+  assert.deepEqual(Object.keys(browser.Resetwise), ['planReset', 'alternatePlan', 'describeAlternative', 'moveCard', 'cardWindows']);
 });
 
 test('a search still considers the last allowed minute at a 512-minute batch boundary', () => {
@@ -931,6 +931,59 @@ test('browses separated equal-usage time windows for the same card in both direc
   }
 });
 
+test('lists every disconnected drop window and moves to the exact minute', () => {
+  const input = withCards([start + 12], {
+    subscription: { end: start + 16, channel: 'web' },
+    long: { end: start + DAY, remaining: 0 },
+    resets: [{ at: start + 4 }, { at: start + 8 }],
+  });
+  const original = finish(planReset(input));
+  assert.deepEqual(finish(cardWindows(input, original, 1)), [
+    { start, end: start + 3 }, { start: start + 5, end: start + 7 }, { start: start + 9, end: start + 11 },
+  ]);
+  for (const at of [2, 6, 10]) {
+    const moved = finish(moveCard(input, original, 1, start + at));
+    assert.equal(moved.cards[0].at, start + at);
+    close(moved.total, original.total);
+  }
+  for (const at of [start + 4, start + 12, original.cards[0].at]) {
+    assert.equal(finish(moveCard(input, original, 1, at)), null);
+  }
+});
+
+test('drop windows include minutes that require another card to move', () => {
+  const input = withCards([start + 20, start + 30], {
+    subscription: { end: start + 40, channel: 'web' },
+    long: { end: start + DAY, remaining: 0 },
+  });
+  const original = finish(planReset(input));
+  assert.deepEqual(finish(cardWindows(input, original, 2)), [{ start: start + 1, end: start + 29 }]);
+  const moved = finish(moveCard(input, original, 2, start + 1));
+  assert.deepEqual(moved.cards.map(card => card.at), [start, start + 1]);
+  close(moved.total, original.total);
+});
+
+test('drop windows include a matching renewal path that makes an earlier drop possible', () => {
+  const paidEnd = start + 30;
+  const input = withCards([paidEnd + DAY], {
+    subscription: { end: paidEnd, channel: 'web', renew: true, renewDays: 1 },
+    long: { end: paidEnd, remaining: 0 },
+  });
+  const original = finish(planReset(input));
+  assert.equal(original.renewal.kind, 'continue');
+  assert.deepEqual(finish(cardWindows(input, original, 1)), [
+    { start, end: paidEnd - 1 }, { start: paidEnd + 1, end: paidEnd + DAY - 1 },
+  ]);
+  const moved = finish(moveCard(input, original, 1, paidEnd - 1));
+  assert.equal(moved.renewal.kind, 'restart');
+  assert.equal(moved.cards[0].at, paidEnd - 1);
+  assert.equal(moved.total, original.total);
+
+  input.subscription.allowLapse = false;
+  const continuous = finish(planReset(input));
+  assert.equal(finish(moveCard(input, continuous, 1, paidEnd - 1)), null);
+});
+
 test('prepares a reusable alternative without generating its timeline', () => {
   const input = withCards([start + 12], {
     subscription: { end: start + 12, channel: 'web' },
@@ -1440,7 +1493,7 @@ test('validates each card expiry, renewal length, and monthly billing day', () =
   assert.throws(() => finish(planReset(input)), { field: 'subscription-end' });
 });
 
-function portfolioByMinute(input) {
+function portfolioByMinute(input, drop) {
   const { snapshot, subscription, long, short, card, cards, hours } = input;
   const cap = short?.amount ?? Infinity;
   const memo = new Map();
@@ -1477,6 +1530,8 @@ function portfolioByMinute(input) {
     if (active && (weekly < 80 || (short && fiveHour < 0.8 * cap))) {
       for (const [number, { until }] of cards.entries()) {
         if (until <= at || (used & (1 << number))) continue;
+        // Drop queries keep the displayed card order, with one card pinned to this minute.
+        if (drop && (used !== (1 << number) - 1 || (number === drop.index && at !== drop.at))) continue;
         const wd = card.restart && weekly < 100 ? at + 7 * DAY : weeklyDue;
         const sd = card.restart && fiveHour < cap ? Infinity : fiveHourDue;
         const trial = use(100, wd, cap, sd, number);
@@ -1509,5 +1564,33 @@ test('pruned multi-card enumeration matches independent per-minute DP', () => {
     const actual = finish(planReset(input));
     assert.equal(actual.cards.length, expected.count, `case ${index}: card count`);
     assert.ok(Math.abs(actual.total - expected.total) < 1e-6, `case ${index}: ${actual.total} ≠ ${expected.total}`);
+  }
+});
+
+test('joint drop windows match exhaustive minute-by-minute schedules throughout small portfolios', () => {
+  for (let sample = 0; sample < 20; sample++) {
+    const input = withCards([start + 9, start + 5 + sample % 6, start + 13], {
+      subscription: { end: start + 15, channel: 'web', renew: false },
+      mode: sample % 2 ? 'healthy' : 'extreme', hours: [8 * HOUR + sample % 4, 8 * HOUR + 12],
+      long: { end: start + 1 + sample % 6, remaining: (sample * 17) % 101 },
+      short: sample % 3 ? { end: start + 4, remaining: (sample * 11) % 101, amount: 16 } : null,
+      card: { restart: Boolean(sample % 4) }, resets: [{ at: start + 6 }, { at: start + 11 }],
+    });
+    const result = finish(planReset(input));
+    const ordered = { ...input, cards: result.cards.map(card => input.cards[card.number - 1]) };
+    for (const [index, card] of result.cards.entries()) {
+      const windows = finish(cardWindows(input, result, card.number));
+      for (let at = start; at < input.subscription.end; at++) {
+        const expected = portfolioByMinute(ordered, { index, at });
+        const feasible = expected.count === result.cards.length && Math.abs(expected.total - result.total) < 1e-7;
+        assert.equal(windows.some(w => w.start <= at && at <= w.end), feasible,
+          `sample ${sample}, card ${card.number}, minute ${at - start}`);
+        const moved = finish(moveCard(input, result, card.number, at));
+        if (feasible && card.at !== at) {
+          assert.equal(moved.cards[index].at, at);
+          close(moved.total, result.total);
+        } else assert.equal(moved, null);
+      }
+    }
   }
 });
