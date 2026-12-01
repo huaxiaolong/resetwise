@@ -452,7 +452,7 @@ details[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px)
 .timeline .start { --mark-shape: inset(35% 0); }
 .timeline .cycle { --mark-radius: 50%; }
 .timeline .short { --mark-radius: 50%; --mark-ink: #66568b; --mark-fill: var(--paper); --mark-border: 2px solid var(--mark-ink); }
-.timeline .announced { --mark-ink: #246858; }
+.timeline .announced { --mark-ink: #a04b13; }
 .timeline .card { --mark-ink: var(--accent); --mark-radius: 3px; }
 .timeline .card-expiry { --mark-ink: #8a4669; --mark-shape: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .timeline .grace { --mark-ink: #865311; --mark-shape: polygon(50% 0, 100% 100%, 0 100%); }
@@ -476,6 +476,17 @@ details[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px)
   top: .36em;
   width: 14px;
   height: 7px;
+}
+.plan-chart-point.announced::before, .timeline-name.announced::before {
+  width: 14px;
+  height: 14px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 5v6h-6M20 11a8 8 0 1 0-2.3 6.8'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.plan-chart-point.announced::before {
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  box-shadow: none;
 }
 
 @media (forced-colors: active) {

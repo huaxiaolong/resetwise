@@ -753,6 +753,12 @@
       const label = t(renewal.kind === 'switch' ? '更换套餐' : '续订');
       periods.unshift({ key: 'renewal', label, kind: 'renewal', start: renewal.at, end: renewal.at });
     }
+    for (const { type, at, scope } of result.events) {
+      if (type === 'announced') {
+        periods.push({ label: t('公告自动重置'), kind: type, start: at, end: at,
+          time: dateLabel(at), quota: scopeText(scope) });
+      }
+    }
     periods.sort((left, right) => left.start - right.start);
     const { folds, position } = chartScale(start, end, periods);
     const routine = { label: t('常规使用'), kind: 'routine', start, end,
@@ -773,7 +779,7 @@
       mark.style.setProperty('--chart-at', from + '%');
       mark.style.setProperty('--chart-width', to - from + '%');
       const action = actionDetails.get(period.key);
-      attachChartTooltip(mark, action?.title ?? period.label, action?.value ?? period.time, action?.gain);
+      attachChartTooltip(mark, action?.title ?? period.label, action?.value ?? period.time, action?.gain ?? period.quota);
       track.append(mark);
       tracks.push(track);
     }

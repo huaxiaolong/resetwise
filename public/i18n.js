@@ -115,7 +115,7 @@
     '一轮周额度 = 100%': '100% = one full weekly quota',
     '{tier} 一轮周额度 = 100%': '100% = one full {tier} weekly quota',
     '方案时间线': 'Plan timeline',
-    '用卡和订阅变更时间分布': 'Reset card and subscription change timeline',
+    '用卡、订阅变更和公告自动重置时间分布': 'Timeline of reset cards, subscription changes, and announced resets',
     '第 {number} 张': 'Card {number}',
     '常规使用': 'Routine use',
     '斜纹表示压缩显示的长间隔': 'Striped areas show compressed gaps',
