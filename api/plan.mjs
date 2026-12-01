@@ -1,6 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { setImmediate as pause } from 'node:timers/promises';
 import planner from '../planner.js';
+import upcomingResets from '../public/reset-catalog.js';
 
 const REQUEST_LIMIT = 256 * 1024;
 const MAX_CARDS = 16;
@@ -54,7 +56,35 @@ async function readRequest(request) {
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw invalid(); }
 }
 
-function inputForPlan(input) {
+async function effectiveResets(input) {
+  const { resets, snapshot, resetMode = resets.length ? 'explicit' : 'auto' } = input;
+  requireInput(resetMode === 'explicit' || resetMode === 'auto');
+  const byMinute = new Map();
+  const ids = new Set();
+  for (const item of resets) {
+    requireInput(object(item) && minute(item.at));
+    const { at, announcementId } = item;
+    if (announcementId !== undefined) {
+      requireInput(typeof announcementId === 'string' && /^[\w.-]{1,100}$/.test(announcementId));
+      if (ids.has(announcementId)) continue;
+      ids.add(announcementId);
+    }
+    if (!byMinute.has(at) || announcementId !== undefined) {
+      byMinute.set(at, announcementId === undefined ? { at } : { at, announcementId });
+    }
+  }
+  if (resetMode === 'auto' && byMinute.size < MAX_RESETS) {
+    const catalog = JSON.parse(await readFile(new URL('../public/reset-announcements.json', import.meta.url), 'utf8'));
+    for (const reset of upcomingResets(catalog, snapshot)) {
+      if (ids.has(reset.announcementId) || byMinute.has(reset.at)) continue;
+      byMinute.set(reset.at, reset);
+      if (byMinute.size === MAX_RESETS) break;
+    }
+  }
+  return [...byMinute.values()];
+}
+
+async function inputForPlan(input) {
   requireInput(object(input));
   const { snapshot, mode, hours, subscription, tierChange, long, short, card, cards, resets, timeZone } = input;
   requireInput(typeof timeZone === 'string' && timeZone.length < 100 && /^[a-z][a-z\d_+/-]*$/i.test(timeZone));
@@ -99,7 +129,8 @@ function inputForPlan(input) {
   }
   requireInput(object(card) && typeof card.restart === 'boolean', 'card-preserve');
   requireInput(Array.isArray(cards) && Array.isArray(resets));
-  checkPlanningSize(cards, resets);
+  const selectedResets = await effectiveResets(input);
+  checkPlanningSize(cards, selectedResets);
 
   return {
     timeZone: zone, snapshot, mode, hours: mode === 'healthy' ? hours : [],
@@ -116,10 +147,7 @@ function inputForPlan(input) {
       requireInput(object(item) && minute(item.until), field);
       return { until: item.until, field };
     }),
-    resets: resets.map(item => {
-      requireInput(object(item) && minute(item.at));
-      return { at: item.at };
-    }),
+    resets: selectedResets,
   };
 }
 
@@ -143,7 +171,7 @@ function withToken(input, plan) {
   const { start, accessEnd, total, baseline, renewal, cards } = plan;
   const result = { start, accessEnd, total, baseline, renewal,
     cards: cards.map(({ number, at, window }) => ({ number, at, window })) };
-  return { ...plan, planToken: seal({ kind: 'plan', input, result }) };
+  return { ...plan, effectiveResets: input.resets, planToken: seal({ kind: 'plan', input, result }) };
 }
 
 function* prepareChoices({ input, result, signature: parent }, jobs) {
@@ -172,10 +200,10 @@ function* prepareChoices({ input, result, signature: parent }, jobs) {
   return null;
 }
 
-function operationFor(body) {
+async function operationFor(body) {
   requireInput(object(body));
   if (body.operation === 'plan') {
-    const input = inputForPlan(body.input);
+    const input = await inputForPlan(body.input);
     return { input, search: planner.planReset(input), result: plan => withToken(input, plan) };
   }
   requireInput(['choices', 'describe', 'move', 'windows'].includes(body.operation));
@@ -268,7 +296,7 @@ export default {
   async fetch(request) {
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...headers, Allow: 'POST' } });
     try {
-      return streamResult(operationFor(await readRequest(request)), request.signal);
+      return streamResult(await operationFor(await readRequest(request)), request.signal);
     } catch (error) {
       return Response.json(calculationError(error), { status: error.status ?? 500, headers });
     }

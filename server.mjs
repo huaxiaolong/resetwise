@@ -15,6 +15,8 @@ const assets = new Map([
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/i18n.js', ['i18n.js', 'text/javascript; charset=utf-8']],
   ['/chart-scale.js', ['chart-scale.js', 'text/javascript; charset=utf-8']],
+  ['/reset-catalog.js', ['reset-catalog.js', 'text/javascript; charset=utf-8']],
+  ['/reset-announcements.json', ['reset-announcements.json', 'application/json; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
 ]);
 

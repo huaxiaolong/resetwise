@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { after, before, test } from 'node:test';
 import planner from './planner.js';
+import upcomingResets from './public/reset-catalog.js';
 import { createServer } from './server.mjs';
 
 const minute = (date, offset = '+08:00') => Date.parse(date + offset) / 60_000;
@@ -56,7 +57,7 @@ test('serves the page and its assets, with the planner and server files outside 
   const page = await fetch(url);
   assert.equal(page.status, 200);
   assert.doesNotMatch(await page.text(), /src="[^"]*planner\.js/);
-  for (const path of ['/app.js', '/chart-scale.js', '/style.css', '/i18n.js']) {
+  for (const path of ['/app.js', '/chart-scale.js', '/reset-catalog.js', '/style.css', '/i18n.js']) {
     assert.equal((await fetch(url + path)).status, 200);
   }
   for (const path of ['/planner.js', '/server.mjs', '/api/plan.mjs', '/.openai/hosting.json']) {
@@ -98,6 +99,75 @@ test('serves the canonical calculator, crawl directives, and reciprocal guide tr
     }
     assert.ok(html.includes('href="/#settings"'));
   }
+});
+
+test('exposes the complete reset announcement history with source and precision', async () => {
+  const response = await fetch(url + '/reset-announcements.json');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /^application\/json\b/);
+  const history = await response.json();
+  for (const notice of history) {
+    assert.match(notice.id, /^[\w.-]{1,100}$/);
+    assert.equal(new URL(notice.sourceUrl).protocol, 'https:');
+    assert.ok(notice.text.trim());
+    for (const time of [notice.resetAt, notice.postedAt]) {
+      assert.match(time, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+      assert.ok(Number.isFinite(Date.parse(time)));
+    }
+    assert.equal(Date.parse(notice.resetAt) % 60_000, 0);
+    assert.ok(['approximate', 'exact'].includes(notice.precision));
+    assert.ok(['scheduled', 'withdrawn'].includes(notice.status));
+  }
+  assert.ok(history.some(notice => notice.sourceUrl === 'https://x.com/thsottiaux/status/2127647342405054646'));
+});
+
+test('selects all upcoming resets known at the snapshot in time order', () => {
+  const snapshot = minute('2026-12-02T08:00');
+  const record = (id, resetAt, postedAt = snapshot - 1, status = 'scheduled') => ({
+    id, status, resetAt: new Date(resetAt * 60_000).toISOString(),
+    postedAt: new Date(postedAt * 60_000).toISOString(),
+  });
+  const catalog = [record('late', snapshot + 4), record('withdrawn', snapshot, snapshot - 1, 'withdrawn'),
+    record('now', snapshot), record('old', snapshot - 10), record('unpublished', snapshot + 2, snapshot + 1),
+    record('later', snapshot + 3), record('next', snapshot + 2), record('also-next', snapshot + 2),
+    record('late', snapshot + 1, snapshot + 1), record('later', snapshot + 3, snapshot + 1, 'withdrawn')];
+  assert.deepEqual(upcomingResets(catalog, snapshot), [
+    { at: snapshot, announcementId: 'now' }, { at: snapshot + 2, announcementId: 'next' },
+    { at: snapshot + 3, announcementId: 'later' }, { at: snapshot + 4, announcementId: 'late' },
+  ]);
+  assert.deepEqual(upcomingResets(catalog, snapshot + 1), [
+    { at: snapshot + 1, announcementId: 'late' }, { at: snapshot + 2, announcementId: 'unpublished' },
+  ]);
+});
+
+test('merges eligible defaults once, respects explicit lists and keeps manual edits', async () => {
+  const snapshot = minute('2026-12-01T18:42');
+  const notice = { at: minute('2026-12-02T08:00'), announcementId: '2127647342405054646' };
+  const input = { ...example, snapshot, cards: [], short: null,
+    long: { end: snapshot + 10080, remaining: 0 },
+    subscription: { ...example.subscription, end: notice.at + 480, renew: false, graceDays: 0 } };
+  const legacy = await solve(input);
+  const explicit = await solve({ ...input, resetMode: 'explicit' });
+  assert.deepEqual(legacy.effectiveResets, [notice]);
+  assert.equal(legacy.events.filter(e => e.type === 'announced').length, 1);
+  assert.deepEqual(explicit.effectiveResets, []);
+  assert.ok(legacy.total > explicit.total);
+  const edited = { ...notice, at: notice.at + 10 };
+  const oldClient = await solve({ ...input, resets: [{ at: edited.at }] });
+  assert.deepEqual(oldClient.effectiveResets, [{ at: edited.at }]);
+  const override = await solve({ ...input, resetMode: 'auto', resets: [edited] });
+  assert.deepEqual(override.effectiveResets, [edited]);
+  const manual = [1, 2, 3].map(i => ({ at: snapshot + i }));
+  const full = await solve({ ...input, resetMode: 'auto', resets: [...manual, manual[0]] });
+  assert.deepEqual(full.effectiveResets, manual);
+  const duplicate = await solve({ ...input, resetMode: 'auto', resets: [notice, { at: notice.at }] });
+  assert.deepEqual(duplicate.effectiveResets, [notice]);
+  const sameMinute = await solve({ ...input, resetMode: 'auto', resets: [{ at: notice.at }] });
+  assert.equal(sameMinute.events.filter(e => e.type === 'announced').length, 1);
+  for (const outside of [minute('2026-12-01T14:12'), notice.at + 1]) {
+    assert.deepEqual((await solve({ ...input, snapshot: outside })).effectiveResets, []);
+  }
+  assert.equal((await post({ operation: 'plan', input: { ...input, resetMode: 'other' } })).status, 400);
 });
 
 test('plans the three-card example and keeps its 916% total when the third card moves past renewal', async () => {
@@ -168,7 +238,8 @@ test('moves a card past a fixed downgrade with a recalculated signed quota, then
     tierChange: { from: 'pro100', to: 'plus', at: tierAt, weeklyPercent: 10 },
     long: { end: minute('2026-12-08T09:46'), remaining: 96 },
     cards: ['2026-12-02T06:35', '2026-12-13T06:30', '2026-12-26T14:03'].map((date, i) => card(minute(date), i + 1)),
-    resets: [{ at: minute('2026-12-02T08:00') }],
+    resetMode: 'explicit',
+    resets: [{ at: minute('2026-12-02T08:00'), announcementId: '2127647342405054646' }],
   };
   const original = await solve(input);
   const query = { plan: original.planToken, action: 3, operation: 'windows' };
@@ -181,6 +252,7 @@ test('moves a card past a fixed downgrade with a recalculated signed quota, then
   const drop = { ...query, operation: 'move', at: target };
   assert.equal((await receive(drop)).at(-1).value, null);
   const moved = (await receive({ ...drop, allowQuotaChange: true })).at(-1).value;
+  assert.deepEqual(moved.effectiveResets, input.resets);
   assert.equal(moved.cards[2].at, target);
   assert.ok(Math.abs(original.total - 536) < 1e-6);
   assert.ok(Math.abs(moved.total - 446) < 1e-6);
@@ -189,6 +261,7 @@ test('moves a card past a fixed downgrade with a recalculated signed quota, then
   const [choice] = await receive({ operation: 'choices', plan: moved.planToken, jobs: [{ action: 3, direction: 1 }] });
   assert.equal(typeof choice.value.choice, 'string');
   const later = (await receive({ operation: 'describe', plan: moved.planToken, candidate: choice.value.choice })).at(-1).value;
+  assert.deepEqual(later.effectiveResets, input.resets);
   assert.ok(later.cards[2].at > target);
   assert.ok(Math.abs(later.total - moved.total) < 1e-6);
   const back = (await receive({ ...drop, plan: moved.planToken, at: original.cards[2].at,
@@ -258,7 +331,7 @@ test('keeps each concurrent request in its own time zone through DST and monthly
   assert.notEqual(expectedPlans[0].end, expectedPlans[1].end);
   const previous = process.env.TZ;
   const actual = await Promise.all(inputs.map(solve));
-  assert.deepEqual(actual.map(({ planToken, ...result }) => result), expectedPlans);
+  assert.deepEqual(actual.map(({ planToken, effectiveResets, ...result }) => result), expectedPlans);
   assert.equal(process.env.TZ, previous);
 });
 

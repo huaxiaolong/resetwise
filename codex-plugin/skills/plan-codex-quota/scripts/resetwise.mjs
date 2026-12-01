@@ -117,6 +117,7 @@ export function buildInput(usage, settings = {}) {
     short: short == null ? null : { amount: short.amount ?? 16, end: short.end ?? null, remaining: short.remaining },
     card: { restart: settings.card?.restart ?? true },
     cards: cards.map((until, index) => ({ until, field: `card-until-${index + 1}` })),
+    resetMode: settings.resetMode ?? (settings.resets == null ? 'auto' : 'explicit'),
     resets: (settings.resets ?? []).map(at => ({ at })),
     ...(tierChange ? { tierChange } : {}),
   } };
@@ -176,11 +177,18 @@ function present(result, input, origin, seen) {
   }
   steps.sort((left, right) => left.at - right.at);
   const actions = steps.filter(step => step.kind !== 'tier-change').map(step => step.number ?? 'renewal');
-  const prefill = Buffer.from(JSON.stringify(input)).toString('base64url');
+  // Older services use the submitted reset list verbatim.
+  const resets = result.effectiveResets ?? input.resets;
+  const pinnedInput = { ...input, resets, resetMode: 'explicit' };
+  const prefill = Buffer.from(JSON.stringify(pinnedInput)).toString('base64url');
+  const announcedResets = resets.map(reset => ({ ...reset, time: label(reset.at),
+    applied: result.events.some(event => event.type === 'announced' && event.at === reset.at) }));
   return { total: result.total, baseline: result.baseline, availableUntil: label(result.end), steps,
     unusedCards: result.unusedCards, url: origin + '/#prefill=' + prefill,
+    announcedResets,
+    ...(resets.some(reset => reset.announcementId) && { announcementHistoryUrl: origin + '/reset-announcements.json' }),
     ...(input.tierChange ? { quotaBasis: input.tierChange.from } : {}),
-    context: { origin, input, token: result.planToken, total: result.total, actions, seen: [...seen, planKey(result)] } };
+    context: { origin, input: pinnedInput, token: result.planToken, total: result.total, actions, seen: [...seen, planKey(result)] } };
 }
 
 async function initialPlan(input, origin) {

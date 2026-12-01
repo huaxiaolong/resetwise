@@ -41,6 +41,12 @@
   const languageButton = get('language-toggle');
   const pendingRequests = new Map();
   const prefilledTimes = new Map();
+  const removedAnnouncements = new Set();
+  let resetCatalog = [];
+  let catalogLoad;
+  let catalogFailed = false;
+  let bulletinMinute;
+  let useCatalogDefaults = false;
   let prefilledZone;
   let dayFormat, fullDateFormat, clockFormat, offsetClockFormat, percentFormat;
   let nextAnnouncement = 0;
@@ -127,6 +133,7 @@
   }
 
   function syncForm() {
+    if (bulletinMinute !== Math.floor(Date.now() / MINUTE)) renderBulletin();
     const healthy = mode() === 'healthy';
     const renewal = renewalMode();
     const switching = renewal === 'switch';
@@ -142,6 +149,7 @@
     const endDay = termStart.getDate();
     const expiry = paidEnd.getTime() + Math.round(grace * DAY) * MINUTE;
     const current = !(expiry <= (Number.isFinite(recorded) ? recorded : Math.floor(Date.now() / MINUTE) * MINUTE));
+    syncCatalogDefaults(Number.isFinite(recorded) ? recorded / MINUTE : Math.floor(Date.now() / MINUTE));
     const count = announcements.children.length;
     showFields('awake-hours', healthy);
     showFields('weekly-fields', current);
@@ -166,9 +174,13 @@
     }
     text('subscription-note', subscriptionNotes.join(' · '));
     text('reset-note', `${count} / ${MAX_RESETS}`);
+    get('catalog-scope').hidden = !announcements.querySelector('[data-announcement-id]');
     addReset.disabled = count >= MAX_RESETS;
     [...announcements.children].forEach((row, index) => {
       row.querySelector('legend').textContent = t('公告 {number}', { number: index + 1 });
+      if (row.dataset.announcementId && row.dataset.catalogDefault) {
+        row.querySelector('legend').textContent += ' · ' + t('预填');
+      }
       row.querySelector('button').setAttribute('aria-label', t('移除公告 {number}', { number: index + 1 }));
     });
     [...cardFields.children].forEach((row, index) => {
@@ -242,8 +254,10 @@
       } : null,
       card: { restart: !get('card-preserve').checked },
       cards: [...cardFields.querySelectorAll('input')].map(field => ({ until: timestamp(field.id), field: field.id })),
+      resetMode: 'explicit',
       resets: [...announcements.children].map(row => ({
         at: timestamp(row.querySelector('[data-key="time"]').id),
+        ...(row.dataset.announcementId && { announcementId: row.dataset.announcementId }),
       })),
     };
   }
@@ -263,11 +277,13 @@
     return input;
   }
 
-  function addAnnouncement() {
+  function addAnnouncement(announcementId) {
     const row = get('announcement-template').content.firstElementChild.cloneNode(true);
+    if (announcementId) row.dataset.announcementId = announcementId;
     const timeInput = row.querySelector('[data-key="time"]');
     timeInput.id = 'announcement-' + ++nextAnnouncement;
     row.querySelector('button').addEventListener('click', () => {
+      if (row.dataset.announcementId) removedAnnouncements.add(row.dataset.announcementId);
       row.remove();
       changed();
       const target = addReset.disabled ? announcements.lastElementChild.querySelector('button') : addReset;
@@ -276,6 +292,74 @@
     copy.apply(row);
     announcements.append(row);
     return timeInput;
+  }
+
+  function syncCatalogDefaults(snapshot) {
+    if (!useCatalogDefaults || !resetCatalog.length) return;
+    const rows = [...announcements.children];
+    const manual = rows.filter(row => !row.dataset.catalogDefault);
+    const usedMinutes = new Set(manual.map(row => dateFromInput(row.querySelector('input').id).getTime() / MINUTE));
+    const usedIds = new Set([...removedAnnouncements, ...manual.map(row => row.dataset.announcementId)]);
+    const defaults = new Map();
+    for (const { at, announcementId } of window.ResetwiseUpcomingResets(resetCatalog, snapshot)) {
+      if (manual.length + defaults.size >= MAX_RESETS) break;
+      if (usedIds.has(announcementId) || usedMinutes.has(at)) continue;
+      defaults.set(announcementId, at);
+      usedMinutes.add(at);
+    }
+    for (const row of rows.filter(row => row.dataset.catalogDefault)) {
+      const id = row.dataset.announcementId;
+      const field = row.querySelector('input');
+      if (defaults.get(id) === prefilledTimes.get(field.id)?.at) defaults.delete(id);
+      else row.remove();
+    }
+    for (const [id, at] of defaults) {
+      const field = addAnnouncement(id);
+      field.closest('fieldset').dataset.catalogDefault = 'true';
+      field.value = localValue(dateAt(at));
+      prefilledTimes.set(field.id, { value: field.value, at });
+    }
+  }
+
+  function renderBulletin() {
+    const now = Math.floor(Date.now() / MINUTE);
+    bulletinMinute = now;
+    const next = window.ResetwiseUpcomingResets(resetCatalog, now)[0];
+    get('reset-bulletin').hidden = !next && !catalogFailed;
+    get('bulletin-error').hidden = !catalogFailed;
+    get('next-reset').hidden = !next;
+    if (!next) return;
+
+    const newestFirst = [...resetCatalog].reverse().sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt));
+    const entry = newestFirst.find(item => item.id === next.announcementId && Math.floor(Date.parse(item.postedAt) / MINUTE) <= now);
+    const date = new Date(entry.resetAt);
+    const locale = copy.getLanguage() === 'en' ? 'en-US' : 'zh-CN';
+    const time = new Intl.DateTimeFormat(locale, {
+      month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short',
+      year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+    }).format(date);
+    text('next-reset-time', entry.precision === 'approximate' ? t('预计 {time}', { time }) : time);
+    const link = get('next-reset-source');
+    const url = new URL(entry.sourceUrl);
+    link.href = url.href;
+    link.setAttribute('aria-label', t('{account} 的 X 帖文', { account: '@' + url.pathname.split('/')[1] }));
+  }
+
+  async function loadBulletin() {
+    get('retry-bulletin').disabled = true;
+    try {
+      const response = await fetch('/reset-announcements.json', { cache: 'no-cache', signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error();
+      const catalog = await response.json();
+      if (!Array.isArray(catalog)) throw new Error();
+      resetCatalog = catalog;
+      catalogFailed = false;
+    } catch {
+      catalogFailed = true;
+    }
+    get('retry-bulletin').disabled = false;
+    renderBulletin();
+    syncForm();
   }
 
   function clearError() {
@@ -1149,7 +1233,7 @@
     const exampleNote = get('usage-scenario');
     exampleNote.hidden = result.cards.length < 2;
     exampleNote.textContent = t('每张卡的时段以其他操作按示例时刻为准。');
-    renderPlanChart(result, actions, input.resets);
+    renderPlanChart(result, actions, result.effectiveResets ?? input.resets);
     renderPlanTimeline(result, input, actions.filter(action => action.at !== null));
     if (usageDetails.open) renderUsageDetails(result, input);
   }
@@ -1265,8 +1349,12 @@
     }
   }
 
-  function calculate(showOnMobile = false) {
+  async function calculate(showOnMobile = false) {
     const current = ++revision;
+    if (useCatalogDefaults && catalogLoad) {
+      await catalogLoad;
+      if (current !== revision) return;
+    }
     resetAdjustment();
     usageDetails.open = false;
     clearError();
@@ -1294,6 +1382,8 @@
   }
 
   function resetInputs() {
+    useCatalogDefaults = false;
+    removedAnnouncements.clear();
     prefilledTimes.clear();
     prefilledZone = undefined;
     standardShortEnabled = undefined;
@@ -1306,30 +1396,18 @@
 
   function loadExample() {
     resetInputs();
-    const daysToExpiry = 9;
-    const daysToRejoin = daysToExpiry + number('grace-days');
-    const rejoin = new Date();
-    rejoin.setDate(rejoin.getDate() + 1 + daysToRejoin);
-    const monthLength = offset => new Date(rejoin.getFullYear(), rejoin.getMonth() + offset + 1, 0).getDate();
-    // A full 31-day term keeps the equal-quota option after resubscribing.
-    while (monthLength(0) < 31 || rejoin.getDate() > monthLength(1)) {
-      rejoin.setMonth(rejoin.getMonth() + 1, 1);
-    }
-    const time = (days, hour = 9) => {
-      const date = new Date(rejoin);
-      date.setDate(date.getDate() - daysToRejoin + days);
-      date.setHours(hour, 0, 0, 0);
-      return localValue(date);
-    };
+    useCatalogDefaults = true;
+    const snapshot = Math.floor(Date.now() / MINUTE);
+    const time = (days, hours = 0) => localValue(dateAt(snapshot + days * DAY + hours * 60));
     const defaults = {
       'long-left': 86,
       'short-left': 100,
       'long-end': time(6),
-      'subscription-end': time(daysToExpiry, 17),
+      'subscription-end': time(9, 8),
       snapshot: time(0),
     };
     for (const [id, value] of Object.entries(defaults)) get(id).value = value;
-    for (const expiry of [time(0, 13), time(2), time(30)]) addCard(expiry);
+    for (const expiry of [time(0, 4), time(2), time(30)]) addCard(expiry);
     example = true;
     calculate();
   }
@@ -1338,6 +1416,7 @@
     example = false;
     lastPlan = null;
     resetInputs();
+    useCatalogDefaults = true;
     addCard();
     resultBody.hidden = true;
     planShortcut.hidden = true;
@@ -1395,7 +1474,8 @@
       for (const [id, at] of [['subscription-end', subscription.end], ['snapshot', snapshot],
         ['long-start', long.start], ['long-end', long.end], ['short-end', short?.end]]) setTime(get(id), at);
       for (const { until } of cards) setTime(addCard(), until);
-      for (const { at } of resets) setTime(addAnnouncement(), at);
+      for (const { at, announcementId } of resets) setTime(addAnnouncement(announcementId), at);
+      useCatalogDefaults = input.resetMode === 'auto' || (input.resetMode == null && !resets.length);
       example = false;
       lastPlan = null;
       resultBody.hidden = true;
@@ -1425,6 +1505,7 @@
     languageButton.lang = language === 'en' ? 'zh-CN' : 'en';
     languageButton.setAttribute('aria-label', language === 'en' ? '切换至中文' : 'Switch to English');
     syncForm();
+    renderBulletin();
     drawStatus();
     drawError();
     if (lastPlan) drawPlan(lastPlan.result, lastPlan.input);
@@ -1436,6 +1517,8 @@
   });
   form.addEventListener('input', event => {
     const { id } = event.target;
+    const editedAnnouncement = event.target.closest('.announcement');
+    if (editedAnnouncement) delete editedAnnouncement.dataset.catalogDefault;
     if (id === 'tier-from' || id === 'tier-to') {
       const from = get('tier-from').value;
       get('tier-weekly-percent').value = tierPercent(from, get('tier-to').value);
@@ -1530,6 +1613,14 @@
     copy.rememberLanguage();
   });
   window.addEventListener('hashchange', loadPrefill);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && bulletinMinute !== Math.floor(Date.now() / MINUTE)) renderBulletin();
+  });
+  get('retry-bulletin').addEventListener('click', () => {
+    if (lastPlan && useCatalogDefaults) changed();
+    catalogLoad = loadBulletin();
+  });
   applyLanguage(copy.getLanguage());
+  catalogLoad = loadBulletin();
   if (!loadPrefill()) loadExample();
 })();

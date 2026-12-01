@@ -2,7 +2,8 @@
   "outputDirectory": "public",
   "functions": {
     "api/plan.mjs": {
-      "supportsCancellation": true
+      "supportsCancellation": true,
+      "includeFiles": "public/reset-announcements.json"
     }
   }
 }

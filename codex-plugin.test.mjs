@@ -95,6 +95,71 @@ test('requests current weekly usage up to the end of iOS grace', () => {
   assert.ok(buildInput({ ...profile, snapshot: end }, { subscription }).input);
 });
 
+test('distinguishes automatic announcements from a user-supplied reset list', () => {
+  const profile = usage('prolite', null);
+  const at = profile.snapshot + 60;
+  assert.equal(buildInput(profile, { subscription }).input.resetMode, 'auto');
+  for (const resets of [[], [at]]) {
+    const input = buildInput(profile, { subscription, resets }).input;
+    assert.equal(input.resetMode, 'explicit');
+    assert.deepEqual(input.resets, resets.map(at => ({ at })));
+  }
+  const merged = buildInput(profile, { subscription, resets: [at], resetMode: 'auto' }).input;
+  assert.equal(merged.resetMode, 'auto');
+  assert.deepEqual(merged.resets, [{ at }]);
+});
+
+test('pins the effective announcements in a prefill and its follow-up after a reschedule', async t => {
+  const params = { usage: usage('plus', short), settings: { subscription } };
+  const at = params.usage.snapshot + 240;
+  const announced = { at, announcementId: 'announcement-1' };
+  let catalogAt = at;
+  const liveFetch = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', (url, options) => {
+    const request = JSON.parse(options.body);
+    if (request.operation === 'plan' && request.input.resetMode === 'auto') {
+      request.input.resets = [{ ...announced, at: catalogAt }];
+      request.input.resetMode = 'explicit';
+    }
+    return liveFetch(url, { ...options, body: JSON.stringify(request) });
+  });
+  const original = await first(params, origin);
+  const pinned = JSON.parse(Buffer.from(new URLSearchParams(new URL(original.url).hash.slice(1)).get('prefill'), 'base64url'));
+  assert.equal(pinned.resetMode, 'explicit');
+  assert.deepEqual(pinned.resets, [announced]);
+  assert.deepEqual(original.context.input, pinned);
+  assert.equal(original.announcedResets[0].applied, true);
+  assert.equal(original.announcementHistoryUrl, origin + '/reset-announcements.json');
+
+  catalogAt += 60;
+  const revised = await first(params, origin);
+  assert.equal(revised.context.input.resets[0].at, catalogAt);
+  const replay = await fetch(origin + '/api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ operation: 'plan', input: pinned }) });
+  const replayedPlan = JSON.parse((await replay.text()).trim().split('\n').at(-1)).value;
+  assert.deepEqual(replayedPlan.effectiveResets, [announced]);
+  assert.equal(replayedPlan.total, original.total);
+  const alternate = await more({ context: original.context, action: 3, direction: 1 });
+  assert.deepEqual(alternate.context.input, pinned);
+  assert.deepEqual(alternate.announcedResets, original.announcedResets);
+  const cleared = await first({ ...params, settings: { subscription, resets: [] } }, origin);
+  assert.deepEqual(cleared.announcedResets, []);
+  assert.deepEqual(cleared.context.input.resets, []);
+});
+
+test('pins the input resets used by an older service without catalog support', async t => {
+  const profile = usage('prolite', null);
+  const at = profile.snapshot + 60;
+  t.mock.method(globalThis, 'fetch', () => new Response(JSON.stringify({ type: 'result', value: {
+    cards: [], end: subscription.end, events: [{ at, type: 'announced' }],
+  } })));
+  const plan = await first({ usage: profile, settings: { subscription, resets: [at], resetMode: 'auto' } }, origin);
+  assert.deepEqual(plan.context.input.resets, [{ at }]);
+  assert.equal(plan.context.input.resetMode, 'explicit');
+  assert.equal(plan.announcedResets[0].applied, true);
+  assert.equal(plan.announcementHistoryUrl, undefined);
+});
+
 test('uses hosted planning by default and accepts a configured local service', async t => {
   const savedOrigin = process.env.RESETWISE_BASE_URL;
   t.after(() => {

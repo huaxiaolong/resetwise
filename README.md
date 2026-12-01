@@ -18,6 +18,8 @@ Find when to use your Codex reset cards and compare how much quota you can use i
 - **Adjust a card on the timeline.** Select a card and drag it to another available window. By default, moves preserve the projected total. Turn on **Allow lower quota** to explore more times.
 - **Fit your limits and schedule.** Account for weekly quotas, optional 5-hour windows, and up to three announced resets. Use Healthy mode to plan around your waking hours.
 
+Personal plans include applicable reset announcements. You can check the source post on X and edit the estimated time. The website and Codex skill share the same [announcement history](public/reset-announcements.json).
+
 ## Codex skill
 
 The skill sends planning inputs to the hosted Resetwise planner by default. You can run it directly in Codex without starting a local server.
