@@ -984,6 +984,83 @@ test('drop windows include a matching renewal path that makes an earlier drop po
   assert.equal(finish(moveCard(input, continuous, 1, paidEnd - 1)), null);
 });
 
+test('continuous renewal keeps equal-quota times after payment and gates lower-quota times', () => {
+  const paidEnd = start + 30;
+  const refresh = paidEnd + 30;
+  const input = withCards([refresh + 30], {
+    subscription: { end: paidEnd, channel: 'web', renew: true, renewDays: 1, allowLapse: false },
+    long: { end: refresh, remaining: 0 },
+  });
+  const original = finish(planReset(input));
+  assert.equal(original.renewal.kind, 'continue');
+  const contains = (windows, at) => windows.some(range => range.start <= at && at <= range.end);
+  const protectedWindows = finish(cardWindows(input, original, 1));
+  const manual = { allowQuotaChange: true };
+  const anyWindows = finish(cardWindows(input, original, 1, manual));
+  assert.ok(contains(protectedWindows, refresh + 2));
+  assert.ok(!contains(protectedWindows, paidEnd + 1));
+  assert.ok(contains(anyWindows, paidEnd + 1));
+  assert.ok(!contains(anyWindows, refresh));
+  const moved = finish(moveCard(input, original, 1, paidEnd + 1, manual));
+  assert.equal(moved.total, 100);
+  assert.equal(original.total, 200);
+  assert.equal(finish(moveCard(input, original, 1, paidEnd + 1)), null);
+  const locked = finish(moveCard(input, moved, 1, paidEnd + 2));
+  assert.equal(locked.total, moved.total);
+  assert.equal(locked.renewal.kind, 'continue');
+});
+
+test('manually moving the third card after a downgrade replays the lower cap and allows returning', () => {
+  const minute = date => Date.parse(`2026-12-${date}+08:00`) / MINUTE;
+  const change = minute('04T23:59');
+  const expiry = minute('26T14:03');
+  const input = withCards([minute('02T06:35'), minute('13T06:30'), expiry], {
+    snapshot: minute('01T18:42'),
+    subscription: { end: minute('01T23:59'), channel: 'ios', graceDays: 3, renew: true },
+    long: { end: minute('08T09:46'), remaining: 96 }, resets: [{ at: minute('02T08:00') }],
+    tierChange: { from: 'pro100', to: 'plus', at: change, weeklyPercent: 10 },
+  });
+  const manual = { allowQuotaChange: true };
+  const original = finish(planReset(input));
+  const requested = change + 12 * HOUR;
+  const ranges = finish(cardWindows(input, original, 3, manual));
+  const contains = at => ranges.some(range => range.start <= at && at <= range.end);
+  assert.ok(contains(requested));
+  assert.ok(!contains(expiry));
+  assert.ok(!contains(input.resets[0].at));
+  assert.equal(finish(moveCard(input, original, 3, requested)), null);
+  const moved = finish(moveCard(input, original, 3, requested, manual));
+  close(original.total, 536);
+  assert.equal(moved.cards[2].at, requested);
+  assert.deepEqual(moved.cards.slice(0, 2).map(card => card.at), original.cards.slice(0, 2).map(card => card.at));
+  close(moved.cards[2].restored.long, 10);
+  close(moved.total, 446);
+  assert.equal(moved.cards[2].window.start, change);
+  close(moved.total, moved.usageWindows.reduce((sum, window) => sum + window.amount, 0));
+  close(moved.cards.reduce((sum, card) => sum + card.gain, 0), moved.total - moved.baseline);
+  close(finish(moveCard(input, moved, 3, original.cards[2].at, manual)).total, original.total);
+  assert.equal(finish(moveCard(input, moved, 3, expiry, manual)), null);
+});
+
+test('manual windows observe healthy hours, quota eligibility, and reordering constraints', () => {
+  const input = withCards([start + 9, start + 12], {
+    mode: 'healthy', hours: [8 * HOUR, 8 * HOUR + 10],
+    subscription: { end: start + 12, channel: 'web', renew: true, renewDays: 1 },
+    long: { end: start + DAY, remaining: 20 }, resets: [{ at: start + 4 }],
+    tierChange: { from: 'pro100', to: 'plus', at: start + 8, weeklyPercent: 10 },
+  });
+  const manual = { allowQuotaChange: true };
+  const original = finish(planReset(input));
+  assert.equal(original.cards.length, 2);
+  const ranges = finish(cardWindows(input, original, 2, manual));
+  assert.deepEqual(ranges, [{ start: start + 1, end: start + 3 }, { start: start + 5, end: start + 9 }]);
+  const earlier = finish(moveCard(input, original, 2, start + 1, manual));
+  assert.deepEqual(earlier.cards.map(card => card.at), [start, start + 1]);
+  for (const at of [start, start + 4, start + 10]) {
+    assert.equal(finish(moveCard(input, original, 2, at, manual)), null);
+  }
+});
+
 test('prepares a reusable alternative without generating its timeline', () => {
   const input = withCards([start + 12], {
     subscription: { end: start + 12, channel: 'web' },

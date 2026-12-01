@@ -184,11 +184,13 @@ function operationFor(body) {
   checkPlanningSize(input.cards, input.resets);
   if (body.operation === 'windows' || body.operation === 'move') {
     requireInput(result.cards.some(card => card.number === body.action));
+    const { allowQuotaChange = false } = body;
+    requireInput(typeof allowQuotaChange === 'boolean');
     if (body.operation === 'windows') {
-      return { input, search: planner.cardWindows(input, result, body.action), result: windows => windows };
+      return { input, search: planner.cardWindows(input, result, body.action, { allowQuotaChange }), result: windows => windows };
     }
     requireInput(minute(body.at));
-    return { input, search: planner.moveCard(input, result, body.action, body.at),
+    return { input, search: planner.moveCard(input, result, body.action, body.at, { allowQuotaChange }),
       result: plan => plan && withToken(input, plan) };
   }
   if (body.operation === 'choices') {

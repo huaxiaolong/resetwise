@@ -9,13 +9,13 @@ Find when to use your Codex reset cards and compare how much quota you can use i
 </div>
 
 <p align="center">
-  <img src="docs/resetwise-preview.jpg" width="640" alt="Example with three reset card windows, a renewal time, and 916% projected usable quota compared with 686% without cards">
+  <img src="docs/resetwise-preview.jpg" width="460" alt="Three cards scheduled on the timeline, with 916% projected usable quota compared with 686% without cards">
 </p>
 
 ## What you can plan
 
 - **Use multiple reset cards.** See when to use each card and how much usable quota it adds.
-- **Compare and adjust.** Move a card or renewal to another time window with the same projected quota.
+- **Adjust a card on the timeline.** Select a card and drag it to another available window. By default, moves preserve the projected total. Turn on **Allow lower quota** to explore more times.
 - **Fit your limits and schedule.** Account for weekly quotas, optional 5-hour windows, and up to three announced resets. Use Healthy mode to plan around your waking hours.
 
 ## Codex skill
@@ -26,7 +26,7 @@ The skill sends planning inputs to the hosted Resetwise planner by default. You 
 2. Paste the GitHub link to the [skill directory](codex-plugin/skills/plan-codex-quota) into Codex and ask it to install the skill with `$skill-installer`.
 3. Invoke `$plan-codex-quota` in Codex.
 
-The skill reads your remaining quota and reset cards. Provide your subscription expiry and any missing card details when prompted. For iOS subscriptions, the estimated grace period defaults to 3 days and can be adjusted. The skill returns a written plan and a link that prefills the web form.
+The skill reads your remaining quota and reset cards. Provide your subscription expiry and any missing card details when prompted. For iOS subscriptions, the estimated grace period defaults to 3 days and can be adjusted. Once you have a plan, ask Codex for another schedule with the same projected total, or open the prefilled link to drag cards on the timeline.
 
 <details>
 <summary>Local development, tests, and Vercel deployment</summary>

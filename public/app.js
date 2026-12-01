@@ -28,9 +28,13 @@
   const ticketActions = get('ticket-actions');
   const adjustmentPanel = get('plan-adjustment');
   const restorePlan = get('restore-plan');
+  const chartRestore = get('chart-restore');
   const usageDetails = get('usage-details');
   const planChart = get('plan-chart');
   const chartTooltip = get('plan-chart-tooltip');
+  const chartDialog = get('chart-dialog');
+  const chartExpand = get('chart-expand');
+  const allowLowerQuota = get('allow-lower-quota');
   const resultsPanel = planChart.closest('.results');
   const planShortcut = get('plan-shortcut');
   const exampleButton = get('load-example');
@@ -48,7 +52,8 @@
   let activeChoices = null;
   let adjustment = null;
   let cardMove = null;
-  const cardWindowCache = new WeakMap();
+  let restoringCollapsedCardFocus = false;
+  let cardWindowCache = new WeakMap();
   let standardShortEnabled;
   let switchShortEnabled;
   let chartTipAnchor = null;
@@ -392,6 +397,10 @@
     const moveStatus = get('chart-move-status');
     let moveMessage = cardMove ? t(cardMove.message, { number: cardMove.number,
       time: cardMove.at == null ? '' : dateLabel(cardMove.at) }) : '';
+    if (cardMove?.quotaChange) {
+      const { before, after } = cardMove.quotaChange;
+      moveMessage += ' ' + t('预计总额度：{before} → {after}', { before: quotaPercent(before), after: quotaPercent(after) });
+    }
     if (cardMove?.linked?.length) {
       const changes = cardMove.linked.map(({ number, at, kind }) =>
         (number ? t('第 {number} 张', { number }) : renewalLabel(kind)) + ' ' + dateLabel(at));
@@ -400,6 +409,7 @@
     moveStatus.hidden = !moveMessage;
     if (moveStatus.textContent !== moveMessage) moveStatus.textContent = moveMessage;
     restorePlan.hidden = !originalPlan || lastPlan.result === originalPlan;
+    chartRestore.disabled = restorePlan.hidden;
     let trigger;
     for (const button of ticketActions.querySelectorAll('.ticket-adjust')) {
       const choices = activeChoices?.get(button.dataset.action);
@@ -420,18 +430,12 @@
 
     const { pending, preview, message } = adjustment;
     const sides = (preview?.choices ?? activeChoices).get(trigger.dataset.action);
-    for (const [direction, id, label, retry] of [
-      [-1, 'adjust-earlier', '更早', '重试更早'], [1, 'adjust-later', '更晚', '重试更晚'],
-    ]) {
+    for (const [direction, id] of [[-1, 'adjust-earlier'], [1, 'adjust-later']]) {
       const button = get(id);
       const choice = sides[direction];
       button.disabled = pending || !canAdjust(choice);
-      if (adjustment.action === 'renewal') {
-        const method = renewalLabel(direction < 0 ? 'continue' : 'restart');
-        button.textContent = choice?.error ? t('重试 · {action}', { action: method }) : method;
-      } else {
-        button.textContent = t(choice?.error ? retry : label);
-      }
+      const method = renewalLabel(direction < 0 ? 'continue' : 'restart');
+      button.textContent = choice?.error ? t('重试 · {action}', { action: method }) : method;
     }
     get('adjust-preview').hidden = !preview;
     get('adjust-use').disabled = pending;
@@ -467,7 +471,9 @@
     activeChoices = null;
     adjustment = null;
     cardMove = null;
-    get('chart-move-hint').hidden = true;
+    allowLowerQuota.checked = false;
+    cardWindowCache = new WeakMap();
+    get('chart-drag-controls').hidden = true;
     drawAdjustment();
   }
 
@@ -508,9 +514,9 @@
 
   function prepareActiveChoices(result, choices = new Map()) {
     activeChoices = choices;
-    const actions = result.cards.map(card => card.number);
-    if (result.renewal && result.renewal.kind !== 'switch') actions.push('renewal');
-    prepareChoices(result, actions, choices, () => activeChoices === choices);
+    if (result.renewal && result.renewal.kind !== 'switch') {
+      prepareChoices(result, ['renewal'], choices, () => activeChoices === choices);
+    }
   }
 
   function toggleAdjustment(action) {
@@ -545,10 +551,12 @@
     const entry = {};
     cache.set(number, entry);
     const notice = { number, message: '正在查找第 {number} 张卡的所有可用时段…' };
-    if (!cardMove?.pending) cardMove = notice;
+    if (!cardMove?.pending && cardMove?.at == null) cardMove = notice;
     drawAdjustment();
-    const current = () => !!originalPlan && lastPlan?.result === result && !resultBody.hasAttribute('data-stale');
-    entry.ready = requestPlan({ operation: 'windows', plan: result.planToken, action: number }, current, windows => {
+    const current = () => !!originalPlan && lastPlan?.result === result && cardWindowCache.get(result) === cache
+      && !resultBody.hasAttribute('data-stale');
+    entry.ready = requestPlan({ operation: 'windows', plan: result.planToken, action: number,
+      allowQuotaChange: allowLowerQuota.checked }, current, windows => {
       entry.windows = windows;
       if (cardMove === notice) cardMove = null;
       refreshChartWindows(result, number);
@@ -563,9 +571,10 @@
     return entry.ready;
   }
 
-  async function requestCardMove(result, number, requested) {
+  async function requestCardMove(result, number, requested, { collapseRanges = false } = {}) {
     if (!originalPlan || lastPlan?.result !== result || !result.planToken || resultBody.hasAttribute('data-stale')) return;
-    const move = { number, message: '正在查找等额度时刻…', pending: true };
+    const allowQuotaChange = allowLowerQuota.checked;
+    const move = { number, message: '正在重新计算用卡方案…', pending: true };
     cardMove = move;
     adjustment = null;
     drawAdjustment();
@@ -580,11 +589,11 @@
     const at = nearestCardMinute(windows, requested);
     if (result.cards.find(card => card.number === number).at === at) {
       move.pending = false;
-      move.message = '当前时刻已是最近的等额度时刻。';
+      move.message = '当前时刻已是最近的可用时刻。';
       drawAdjustment();
       return;
     }
-    requestPlan({ operation: 'move', plan: result.planToken, action: number, at },
+    requestPlan({ operation: 'move', plan: result.planToken, action: number, at, allowQuotaChange },
       () => cardMove === move && lastPlan?.result === result, next => {
         move.pending = false;
         if (!next) {
@@ -593,19 +602,28 @@
           return;
         }
         move.at = next.cards.find(card => card.number === number).at;
-        move.message = move.at === requested ? '第 {number} 张已移至 {time}。' : '最近的等额度时刻为 {time}，已采用。';
+        move.message = move.at === requested ? '第 {number} 张已移至 {time}。' : '已调整至最近的可用时刻 {time}。';
+        if (Math.abs(next.total - result.total) > EPSILON) {
+          move.quotaChange = { before: result.total, after: next.total };
+        }
         move.linked = next.cards.filter(card => card.number !== number &&
           card.at !== result.cards.find(previous => previous.number === card.number)?.at);
         if (next.renewal && (next.renewal.at !== result.renewal?.at || next.renewal.kind !== result.renewal?.kind)) {
           move.linked.push(next.renewal);
         }
         // Equal-quota moves use the same input, card set and permitted renewal options.
-        const cache = cardWindowCache.get(result);
-        cardWindowCache.set(next, new Map([...cache].filter(([, entry]) => entry.windows)));
+        if (!allowQuotaChange) {
+          const cache = cardWindowCache.get(result);
+          cardWindowCache.set(next, new Map([...cache].filter(([, entry]) => entry.windows)));
+        }
         const restoreFocus = document.activeElement?.dataset.card === String(number);
         prepareActiveChoices(next);
         showPlan(next, lastPlan.input);
-        if (restoreFocus) planChart.querySelector(`[data-card="${number}"]`)?.focus({ preventScroll: true });
+        if (restoreFocus) {
+          restoringCollapsedCardFocus = collapseRanges;
+          planChart.querySelector(`[data-card="${number}"]`)?.focus({ preventScroll: true });
+          restoringCollapsedCardFocus = false;
+        }
       }, error => {
         move.pending = false;
         move.message = error.message;
@@ -762,7 +780,7 @@
     if (!chartTipAnchor) return;
     const anchor = anchorElement.getBoundingClientRect();
     const chart = planChart.getBoundingClientRect();
-    const viewport = resultsPanel.getBoundingClientRect();
+    const viewport = (chartDialog.open ? chartDialog : resultsPanel).getBoundingClientRect();
     const gap = 7;
     const margin = 6;
     const center = (anchor.left + anchor.right) / 2 - chart.left - planChart.clientLeft;
@@ -848,7 +866,9 @@
       chart.select(action.key);
       loadCardWindows(result, action.key);
     }
-    mark.addEventListener('focus', select);
+    mark.addEventListener('focus', () => {
+      if (!restoringCollapsedCardFocus) select();
+    });
     mark.addEventListener('pointerenter', event => {
       if (isCurrent() && event.pointerType !== 'touch') loadCardWindows(result, action.key);
     });
@@ -864,11 +884,8 @@
       }
       select();
       mark.focus({ preventScroll: true });
-      const bounds = track.getBoundingClientRect();
-      const originPercent = (event.clientX - bounds.left) * 100 / bounds.width;
       suppressClick = false;
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY, clientX: event.clientX,
-        offset: fromMark ? chart.scale.position(action.at) - originPercent : 0,
         fromRange: fromRange && { start: Number(fromRange.dataset.start), end: Number(fromRange.dataset.end) },
         moved: false, at: action.at };
       // Capture on the track so loading additional ranges never detaches the pointer's owner.
@@ -877,7 +894,7 @@
 
     function previewAt(clientX) {
       const bounds = track.getBoundingClientRect();
-      const percent = (clientX - bounds.left) * 100 / bounds.width + drag.offset;
+      const percent = (clientX - bounds.left) * 100 / bounds.width;
       let target = chart.scale.minuteAt(percent);
       if (!drag.moved && drag.fromRange) target = Math.min(Math.max(drag.fromRange.start, target), drag.fromRange.end);
       const ranges = getCardWindows(result, action.key);
@@ -910,7 +927,10 @@
       suppressClick = true;
       track.querySelector('.plan-card-time').style.left = chart.scale.position(action.at) + '%';
       hideChartTooltip();
-      if (commit && isCurrent() && at !== action.at) requestCardMove(result, action.key, at);
+      if (commit && isCurrent()) {
+        chart.select(null);
+        if (at !== action.at) requestCardMove(result, action.key, at, { collapseRanges: true });
+      }
     }
     track.addEventListener('pointermove', move);
     track.addEventListener('pointerup', event => {
@@ -935,7 +955,10 @@
       }
     }, true);
     track.addEventListener('keydown', async event => {
-      if (event.key === 'Escape') finish(false);
+      if (event.key === 'Escape' && drag) {
+        event.preventDefault();
+        finish(false);
+      }
       if (drag || !isCurrent() || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
       event.preventDefault();
       const direction = event.key === 'ArrowLeft' ? -1 : 1;
@@ -949,7 +972,7 @@
   }
 
   let refreshChartWindows = () => {};
-  function renderPlanChart(result, actions, announcements) {
+  function renderPlanChart(result, actions, announcements, selected) {
     const { cards, renewal } = result;
     const actionDetails = new Map(actions.map(action => [action.key, action]));
     const periods = cards.map(({ number, window }) => ({
@@ -973,7 +996,6 @@
     get('plan-detail').hidden = !periods.length;
     if (!periods.length) return;
 
-    let selected;
     const chart = { scale: null, select(number) {
       if (selected !== number) {
         selected = number;
@@ -1033,7 +1055,7 @@
             const left = position(range.start);
             band.style.left = left + '%';
             band.style.width = Math.max(0, position(range.end + 1) - left) + '%';
-            const title = t('等额度时段 · {window}', { window: windowLabel(range) });
+            const title = t(allowLowerQuota.checked ? '可用卡时段 · {window}' : '等额度时段 · {window}', { window: windowLabel(range) });
             attachChartTooltip(band, actionDetails.get(period.key).title, title);
             band.setAttribute('aria-label', actionDetails.get(period.key).title + ' · ' + title);
             options.append(band);
@@ -1043,6 +1065,18 @@
       }
       drawChartAxis(intervals, chart.scale);
     }
+    text('chart-move-hint', t(allowLowerQuota.checked
+      ? '拖动卡片后，按新时刻重新计算总额度'
+      : '选中卡片可查看总额度不变的时段'));
+    allowLowerQuota.onchange = () => {
+      // In-flight windows and drops belong to the previous drag mode.
+      cardWindowCache = new WeakMap();
+      cardMove = null;
+      hideChartTooltip();
+      drawAdjustment();
+      renderPlanChart(result, actions, announcements, selected);
+      if (selected != null) loadCardWindows(result, selected);
+    };
     refreshChartWindows = (source, number) => {
       if (source === result && selected === number && originalPlan && lastPlan?.result === result) layout();
     };
@@ -1107,7 +1141,7 @@
   function renderPlanDetail(result, input, actions) {
     hideChartTooltip();
     const expired = result.start >= result.end;
-    get('chart-move-hint').hidden = !result.cards.length || !originalPlan || !result.planToken;
+    get('chart-drag-controls').hidden = !result.cards.length || !originalPlan || !result.planToken;
     get('plan-detail').hidden = expired;
     get('plan-breakdown').hidden = expired;
     if (expired) return;
@@ -1147,14 +1181,12 @@
       value.textContent = action.value;
       value.hidden = !action.value;
       timing.append(value);
-      if (!action.fixed) {
+      if (action.key === 'renewal' && !action.fixed) {
         const adjust = document.createElement('button');
         adjust.type = 'button';
         adjust.className = 'ticket-adjust';
         adjust.dataset.action = action.key;
-        const renewal = action.key === 'renewal';
-        adjust.textContent = t(renewal ? '更换续订方式' : '调整');
-        if (!renewal) adjust.setAttribute('aria-label', t('调整时段 · {action}', { action: action.title }));
+        adjust.textContent = t('更换续订方式');
         adjust.setAttribute('aria-controls', adjustmentPanel.id);
         adjust.addEventListener('click', () => toggleAdjustment(action.key));
         timing.append(adjust);
@@ -1435,6 +1467,25 @@
     fitChartTicks();
     placeChartTooltip();
   }
+  chartExpand.addEventListener('click', () => {
+    if (chartDialog.open) {
+      chartDialog.close();
+      return;
+    }
+    hideChartTooltip();
+    chartDialog.append(get('plan-detail'));
+    chartExpand.setAttribute('aria-expanded', 'true');
+    chartDialog.showModal();
+    chartExpand.focus({ preventScroll: true });
+    layoutPlanChart();
+  });
+  chartDialog.addEventListener('close', () => {
+    hideChartTooltip();
+    chartDialog.before(get('plan-detail'));
+    chartExpand.setAttribute('aria-expanded', 'false');
+    chartExpand.focus();
+    layoutPlanChart();
+  });
   if (window.ResizeObserver) new ResizeObserver(layoutPlanChart).observe(get('plan-chart-axis'));
   else window.addEventListener('resize', layoutPlanChart);
   chartTooltip.addEventListener('pointerenter', () => clearTimeout(chartTipTimer));
@@ -1459,14 +1510,16 @@
     showPlan(result, lastPlan.input);
     adjustmentPanel.querySelector('button:not(:disabled)')?.focus();
   });
-  restorePlan.addEventListener('click', () => {
+  function restoreOriginalPlan() {
     if (!originalPlan) return;
     cardMove = null;
     adjustment = null;
     prepareActiveChoices(originalPlan);
     showPlan(originalPlan, lastPlan.input);
-    get('results-title').focus({ preventScroll: true });
-  });
+    (chartDialog.open ? chartExpand : get('results-title')).focus({ preventScroll: true });
+  }
+  restorePlan.addEventListener('click', restoreOriginalPlan);
+  chartRestore.addEventListener('click', restoreOriginalPlan);
   exampleButton.addEventListener('click', () => {
     if (example) startFromBlank();
     else loadExample();

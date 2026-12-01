@@ -159,6 +159,76 @@ test('returns all card windows and applies a time that needs coordinated card mo
   assert.equal((await post({ ...query, action: 3 })).status, 400);
 });
 
+test('moves a card past a fixed downgrade with a recalculated signed quota, then moves it back', async () => {
+  const tierAt = minute('2026-12-04T23:59');
+  const target = minute('2026-12-05T12:00');
+  const input = {
+    ...example, snapshot: minute('2026-12-01T18:42'), short: null,
+    subscription: { ...example.subscription, end: minute('2026-12-01T23:59') },
+    tierChange: { from: 'pro100', to: 'plus', at: tierAt, weeklyPercent: 10 },
+    long: { end: minute('2026-12-08T09:46'), remaining: 96 },
+    cards: ['2026-12-02T06:35', '2026-12-13T06:30', '2026-12-26T14:03'].map((date, i) => card(minute(date), i + 1)),
+    resets: [{ at: minute('2026-12-02T08:00') }],
+  };
+  const original = await solve(input);
+  const query = { plan: original.planToken, action: 3, operation: 'windows' };
+  const strictlyEqual = (await receive(query)).at(-1).value;
+  assert.ok(strictlyEqual.length > 0);
+  assert.ok(strictlyEqual.every(range => range.end < tierAt));
+  assert.equal((await post({ ...query, allowQuotaChange: 'false' })).status, 400);
+  const physical = (await receive({ ...query, allowQuotaChange: true })).at(-1).value;
+  assert.ok(physical.some(range => range.start <= target && target <= range.end));
+  const drop = { ...query, operation: 'move', at: target };
+  assert.equal((await receive(drop)).at(-1).value, null);
+  const moved = (await receive({ ...drop, allowQuotaChange: true })).at(-1).value;
+  assert.equal(moved.cards[2].at, target);
+  assert.ok(Math.abs(original.total - 536) < 1e-6);
+  assert.ok(Math.abs(moved.total - 446) < 1e-6);
+  assert.equal(moved.baseline, original.baseline);
+  assert.deepEqual(moved.renewal, original.renewal);
+  const [choice] = await receive({ operation: 'choices', plan: moved.planToken, jobs: [{ action: 3, direction: 1 }] });
+  assert.equal(typeof choice.value.choice, 'string');
+  const later = (await receive({ operation: 'describe', plan: moved.planToken, candidate: choice.value.choice })).at(-1).value;
+  assert.ok(later.cards[2].at > target);
+  assert.ok(Math.abs(later.total - moved.total) < 1e-6);
+  const back = (await receive({ ...drop, plan: moved.planToken, at: original.cards[2].at,
+    allowQuotaChange: true })).at(-1).value;
+  assert.equal(back.cards[2].at, original.cards[2].at);
+  assert.ok(Math.abs(back.total - original.total) < 1e-6);
+});
+
+test('only an opted-in drag can lower quota after resubscribing', async () => {
+  const original = await solve(example);
+  const protectedTime = minute('2026-12-05T08:00');
+  const lowerTime = minute('2026-12-04T08:00');
+  assert.ok(original.renewal.at < lowerTime && lowerTime < protectedTime);
+  const query = { operation: 'windows', plan: original.planToken, action: 3 };
+  const contains = (windows, at) => windows.some(range => range.start <= at && at <= range.end);
+  const protectedWindows = (await receive(query)).at(-1).value;
+  assert.ok(contains(protectedWindows, protectedTime));
+  assert.ok(!contains(protectedWindows, lowerTime));
+  const allWindows = (await receive({ ...query, allowQuotaChange: true })).at(-1).value;
+  assert.ok(contains(allWindows, protectedTime) && contains(allWindows, lowerTime));
+  const move = { ...query, operation: 'move', at: lowerTime };
+  assert.equal((await receive({ ...move, allowQuotaChange: false })).at(-1).value, null);
+  const lower = (await receive({ ...move, allowQuotaChange: true })).at(-1).value;
+  assert.equal(lower.total, 864);
+  assert.equal(lower.cards[2].at, lowerTime);
+  assert.equal(original.total, 916);
+  const locked = (await receive({ ...query, plan: lower.planToken, allowQuotaChange: false })).at(-1).value;
+  assert.ok(contains(locked, lowerTime));
+});
+
+test('rejects non-boolean drag options', async () => {
+  const { planToken } = await solve(example);
+  for (const operation of ['windows', 'move']) {
+    const query = { operation, plan: planToken, action: 3, at: example.snapshot + 2 };
+    for (const allowQuotaChange of ['true', null, 1]) {
+      assert.equal((await post({ ...query, allowQuotaChange })).status, 400);
+    }
+  }
+});
+
 test('keeps each concurrent request in its own time zone through DST and monthly renewal', async () => {
   const start = minute('2026-11-01T00:00', '-07:00');
   const sensitive = {

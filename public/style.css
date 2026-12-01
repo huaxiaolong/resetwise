@@ -370,7 +370,7 @@ details[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px)
 .plan-adjustment { flex: 1 0 100%; min-width: 0; margin-block: 5px 3px; padding: 10px; border-radius: 8px; background: #f7f4ff; color: var(--ink); }
 .adjustment-controls { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .plan-adjustment .button { min-height: 34px; padding: 4px 9px; font-size: .79rem; }
-.add-button:disabled, .plan-adjustment .button:disabled { border-color: var(--line); background: #eeebf3; color: #70687d; cursor: default; opacity: .75; }
+.add-button:disabled, .plan-adjustment .button:disabled, .chart-actions .button:disabled { border-color: var(--line); background: #eeebf3; color: #70687d; cursor: default; opacity: .75; }
 .adjustment-close { margin-inline-start: auto; }
 .adjustment-message { color: var(--muted); font-size: .79rem; line-height: 1.4; }
 .adjustment-message:not(:empty) { margin-block-start: 8px; }
@@ -382,6 +382,40 @@ details[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px)
 .section-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 5px 15px; flex-wrap: wrap; }
 .section-heading h3, .section-heading h4 { margin: 0; font-size: .99rem; font-weight: 710; }
 .section-heading > span { color: var(--muted); font-size: .74rem; }
+#plan-detail .section-heading { align-items: center; }
+.chart-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
+#chart-restore { display: none; }
+.chart-dialog #chart-restore { display: inline-block; }
+.chart-actions .button { min-height: 34px; padding: 4px 12px; font-size: .8rem; }
+#chart-drag-controls { display: flex; flex: 1 0 100%; align-items: center; flex-wrap: wrap; gap: 4px 14px; }
+#chart-move-hint { color: var(--muted); font-size: .74rem; }
+#chart-expand[aria-expanded="false"] .chart-close-label,
+#chart-expand[aria-expanded="true"] .chart-open-label { display: none; }
+.chart-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--paper);
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+.chart-dialog #plan-detail { padding: clamp(16px, 3vw, 48px); border: 0; border-radius: 0; box-shadow: none; }
+.chart-dialog .section-heading h3 { font-size: clamp(1.2rem, 2vw, 1.65rem); }
+.chart-dialog .chart-actions .button { min-height: 44px; }
+.chart-dialog .plan-chart { padding: clamp(12px, 2vw, 28px); }
+.chart-dialog .plan-chart-grid { min-height: min(68vh, 760px); grid-template-columns: fit-content(26%) minmax(0, 1fr); grid-template-rows: 1fr auto; }
+.chart-dialog :is(.plan-chart-labels, .plan-chart-tracks) { grid-auto-rows: minmax(48px, 1fr); }
+.chart-dialog .plan-chart-tracks { height: 100%; }
+.chart-dialog .plan-chart-mark { height: 44px; }
+.chart-dialog .plan-card-range { top: 50%; height: 44px; transform: translateY(-50%); }
+.chart-dialog .plan-card-range::before { inset-block: 12px; }
 .plan-chart { position: relative; min-width: 0; margin: 14px 0 0; padding: 10px 11px 8px; border: 1px solid #e5dff1; border-radius: 9px; background: #fcfbff; }
 .plan-chart-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 10px; }
 .plan-chart-labels, .plan-chart-tracks { display: grid; grid-auto-rows: 26px; }
@@ -456,7 +490,7 @@ details[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px)
 .plan-sequence:not(:has(.plan-node)) > li { margin-inline-start: 0; }
 .plan-node { padding: 9px 11px; border: 1px solid #e0d9f2; border-radius: 8px; background: #faf8ff; }
 .plan-node::before { position: absolute; inset-block-start: 15px; inset-inline-start: -25px; width: 13px; height: 9px; border-radius: 3px; background: var(--mark-ink); box-shadow: 0 0 0 3px var(--paper); content: ""; }
-.plan-node.renewal::before { inset-inline-start: -24px; width: 11px; height: 11px; border-radius: 2px; transform: rotate(45deg); }
+.plan-node.renewal::before { inset-inline-start: -26px; }
 .plan-phase { padding: 3px 4px 3px 10px; }
 .plan-phase .step-heading, .plan-phase .step-value { color: var(--muted); font-size: .77rem; }
 .plan-phase .step-heading > strong { font-weight: 510; font-variant-numeric: tabular-nums; }
@@ -495,7 +529,8 @@ details[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px)
 .timeline .card-expiry { --mark-ink: #8a4669; --mark-shape: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .timeline .grace { --mark-ink: #865311; --mark-shape: polygon(50% 0, 100% 100%, 0 100%); }
 .timeline .lapse { --mark-ink: #91304e; --mark-shape: polygon(0 15%, 100% 15%, 50% 95%); }
-.timeline :is(.renewal, .tier-change) { --mark-ink: #246858; --mark-shape: polygon(30% 0, 100% 0, 70% 100%, 0 100%); }
+.timeline :is(.renewal, .tier-change) { --mark-ink: #246858; }
+.timeline .tier-change { --mark-shape: polygon(30% 0, 100% 0, 70% 100%, 0 100%); }
 .timeline .end { --mark-ink: var(--ink); --mark-shape: inset(0 32%); }
 .timeline-name { position: relative; }
 .timeline-name::before {
@@ -520,7 +555,12 @@ details[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px)
   height: 14px;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 5v6h-6M20 11a8 8 0 1 0-2.3 6.8'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-.plan-chart-point.announced::before {
+.plan-chart-point.renewal::before, .plan-node.renewal::before, .timeline-name.renewal::before {
+  width: 15px;
+  height: 15px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 5v2m0 10v2m3-11c-1-1.7-6-1.6-6 1.4 0 3.3 6 1.6 6 5 0 3-4.9 3.3-6 1.3'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.plan-chart-point.announced::before, .plan-chart-point.renewal::before {
   width: 18px;
   height: 18px;
   transform: translate(-50%, -50%);

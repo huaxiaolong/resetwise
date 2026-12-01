@@ -12,10 +12,10 @@
   <meta property="og:title" content="Codex 重置卡与额度规划器 | Resetwise" data-i18n data-i18n-attribute="content">
   <meta property="og:description" content="计算 Codex 重置卡什么时候用。输入剩余周额度、5 小时窗口、卡片到期和订阅变更，比较用卡与不用卡的预计可用额度。" data-i18n data-i18n-attribute="content">
   <meta property="og:url" content="https://codex-resetwise.vercel.app/">
-  <link rel="stylesheet" href="/style.css?v=26">
-  <script src="/i18n.js?v=35" defer></script>
+  <link rel="stylesheet" href="/style.css?v=31">
+  <script src="/i18n.js?v=39" defer></script>
   <script src="/chart-scale.js?v=3" defer></script>
-  <script src="/app.js?v=46" defer></script>
+  <script src="/app.js?v=52" defer></script>
 </head>
 <body id="top">
   <header class="topbar">
@@ -226,8 +226,8 @@
               <ul class="ticket-actions" id="ticket-actions" hidden></ul>
               <section class="plan-adjustment" id="plan-adjustment" aria-label="调整方案" data-i18n data-i18n-attribute="aria-label" hidden>
                 <div class="adjustment-controls">
-                  <button class="button button-outline" id="adjust-earlier" type="button" data-i18n>更早</button>
-                  <button class="button button-outline" id="adjust-later" type="button" data-i18n>更晚</button>
+                  <button class="button button-outline" id="adjust-earlier" type="button" data-i18n>连续续订</button>
+                  <button class="button button-outline" id="adjust-later" type="button" data-i18n>转免费后重新订阅</button>
                   <button class="button button-outline adjustment-close" id="adjust-close" type="button" data-i18n>关闭</button>
                 </div>
                 <p id="adjust-message" class="adjustment-message" role="status"></p>
@@ -269,7 +269,16 @@
             <section class="panel timeline" id="plan-detail" aria-labelledby="usage-title" hidden>
               <div class="section-heading">
                 <h3 id="usage-title" data-i18n>方案时间线</h3>
-                <span id="chart-move-hint" hidden data-i18n>选中卡片查看全部可用时段，拖动可联动调整方案</span>
+                <div class="chart-actions">
+                  <button class="button button-outline" type="button" id="chart-restore" data-i18n disabled>恢复初始方案</button>
+                  <button class="button button-outline" type="button" id="chart-expand" aria-haspopup="dialog" aria-controls="chart-dialog" aria-expanded="false">
+                    <span class="chart-open-label" data-i18n>全屏</span><span class="chart-close-label" data-i18n>退出全屏</span>
+                  </button>
+                </div>
+                <div id="chart-drag-controls" hidden>
+                  <label class="check-row"><input id="allow-lower-quota" type="checkbox" role="switch" autocomplete="off"><span data-i18n>允许降低额度</span></label>
+                  <span id="chart-move-hint" data-i18n>选中卡片可查看总额度不变的时段</span>
+                </div>
               </div>
               <figure class="plan-chart" id="plan-chart" aria-label="用卡、订阅变更和公告自动重置时间分布" data-i18n data-i18n-attribute="aria-label">
                 <div class="plan-chart-grid">
@@ -287,6 +296,7 @@
               </figure>
               <p id="chart-move-status" class="usage-scenario" role="status" hidden></p>
             </section>
+            <dialog class="chart-dialog" id="chart-dialog" aria-labelledby="usage-title"></dialog>
           </div>
 
           <section class="panel timeline plan-breakdown" id="plan-breakdown" aria-labelledby="plan-steps-title" hidden>

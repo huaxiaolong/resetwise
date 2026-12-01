@@ -459,6 +459,11 @@
     return total > best.total + EPSILON || (Math.abs(total - best.total) <= EPSILON && count < best.moves.length);
   }
 
+  // A null target accepts any feasible total for a manual adjustment.
+  function matchesTarget(total, target) {
+    return Number.isFinite(total) && (target === null || Math.abs(total - target) <= EPSILON);
+  }
+
   function* chooseCards(model, seed, cards, rule, useAll, incumbent, targetTotal) {
     const initial = { ...seed };
     processBoundary(initial, model);
@@ -562,7 +567,7 @@
     function canImprove(state, count, remaining) {
       if (targetTotal !== undefined) {
         return count + remaining === cards.length
-          && weeklySupply(state) + cardSupply(state.at, remaining, remaining) + EPSILON >= targetTotal;
+          && (targetTotal === null || weeklySupply(state) + cardSupply(state.at, remaining, remaining) + EPSILON >= targetTotal);
       }
       if (useAll && count + remaining !== best.moves.length) return count + remaining > best.moves.length;
       const supply = weeklySupply(state);
@@ -580,7 +585,7 @@
 
     function consider(total, choices) {
       if (targetTotal !== undefined) {
-        if (choices.length === cards.length && Math.abs(total - targetTotal) <= EPSILON) {
+        if (choices.length === cards.length && matchesTarget(total, targetTotal)) {
           match = { total, moves: choices.slice() };
         }
       } else if (betterPlan(total, choices.length, best, useAll)) {
@@ -673,7 +678,7 @@
       }
     }
 
-    yield* tryEarlyMoves(first, useAll ? false : true);
+    yield* tryEarlyMoves(first, !useAll && targetTotal !== null);
     if (targetTotal !== undefined) {
       if (!match) yield* visit(initial, 0);
       return match;
@@ -725,7 +730,7 @@
       for (let time = at + direction; time >= lower && time <= upper; time += direction) {
         move.at = time;
         if ((time - at) % 512 === 0) yield;
-        if (replay(model, seed, moves, rule) + EPSILON < total) break;
+        if (!matchesTarget(replay(model, seed, moves, rule), total)) break;
         if (direction < 0) start = time;
         else end = time;
       }
@@ -803,7 +808,7 @@
     return { rule, cards, moves, index, models, seed: initialState(input, start, accessEnd > start), total: result.total };
   }
 
-  function* scheduleCardInRange({ moves, index, seed, total, rule }, model, first, last) {
+  function* scheduleCardInRange({ moves, index, seed, rule }, model, first, last, total) {
     // Propagate the chosen card's bounds to its neighbors in expiry order.
     const restricted = moves.map((move, i) => ({
       ...move,
@@ -815,7 +820,7 @@
     return match && moves.map((move, i) => ({ ...move, at: match.moves[i].at }));
   }
 
-  function* moveCard(input, result, action, requested) {
+  function* moveCard(input, result, action, requested, { allowQuotaChange = false } = {}) {
     const ctx = cardAdjustment(input, result, action);
     const { moves, index, rule, seed, total, cards } = ctx;
     if (index < 0 || !Number.isSafeInteger(requested) || moves[index].at === requested) return null;
@@ -823,10 +828,14 @@
       const { lower, upper } = moveBounds(model, seed, moves, index, rule);
       let scheduled = moves.map(move => ({ ...move }));
       scheduled[index].at = requested;
-      if (requested < lower || requested > upper || Math.abs(replay(model, seed, scheduled, rule) - total) > EPSILON) {
-        scheduled = yield* scheduleCardInRange(ctx, model, requested, requested);
+      let score = requested < lower || requested > upper ? -Infinity : replay(model, seed, scheduled, rule);
+      if (!matchesTarget(score, allowQuotaChange ? null : total)) {
+        scheduled = yield* scheduleCardInRange(ctx, model, requested, requested, total);
+        if (!scheduled && allowQuotaChange) scheduled = yield* scheduleCardInRange(ctx, model, requested, requested, null);
+        if (!scheduled) continue;
+        score = replay(model, seed, scheduled, rule);
       }
-      if (scheduled) return yield* describePlan({ model, option, moves: scheduled, total },
+      return yield* describePlan({ model, option, moves: scheduled, total: score },
         seed, rule, cards, result.baseline, result.accessEnd, false);
     }
     return null;
@@ -842,23 +851,34 @@
     }
   }
 
-  function* cardWindows(input, result, action) {
+  function* cardWindows(input, result, action, { allowQuotaChange = false } = {}) {
     const ctx = cardAdjustment(input, result, action);
     const { index, moves, rule, seed, total } = ctx;
     if (index < 0) return [];
+    const target = allowQuotaChange ? null : total;
     const found = [];
     for (const { model } of ctx.models) {
-      const gaps = [{ start: Math.max(seed.at, rule.from ?? seed.at) + index,
-        end: Math.min(model.end, moves[index].until) - 1 }];
+      const first = Math.max(seed.at, rule.from ?? seed.at) + index;
+      const last = Math.min(model.end, moves[index].until) - 1;
+      // An inactive segment or a just-refilled allowance cannot admit a card at that minute.
+      const gaps = [];
+      for (const segment of model.segments) {
+        const covered = segment.quota.enabled & (rule.scope ?? ALL_LIMITS);
+        if (!segment.active || !covered) continue;
+        const reset = segment.resets.reduce((scope, item) => scope | item, segment.resume ? ALL_LIMITS : 0);
+        const start = Math.max(first, segment.at + ((reset & covered) === covered ? 1 : 0));
+        const end = Math.min(last, segment.end - 1);
+        if (start <= end) gaps.push({ start, end });
+      }
       while (gaps.length) {
         const gap = gaps.pop();
         if (gap.start > gap.end) continue;
         let window = found.find(range => range.end >= gap.start && range.start <= gap.end);
         if (!window) {
-          const scheduled = yield* scheduleCardInRange(ctx, model, gap.start, gap.end);
+          const scheduled = yield* scheduleCardInRange(ctx, model, gap.start, gap.end, target);
           if (!scheduled) continue;
-          yield* widenCardWindow(model, seed, scheduled, index, rule, total);
-          window = yield* findingWindow(model, seed, scheduled, index, rule, total);
+          yield* widenCardWindow(model, seed, scheduled, index, rule, target);
+          window = yield* findingWindow(model, seed, scheduled, index, rule, target);
           found.push(window);
         }
         gaps.push({ start: window.end + 1, end: gap.end }, { start: gap.start, end: window.start - 1 });
