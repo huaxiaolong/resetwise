@@ -510,9 +510,10 @@ details[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px)
 }
 @media (max-width: 700px) {
   .shell { width: calc(100% - 32px); }
+  .topbar-inner { flex-wrap: wrap; gap: 8px; padding-block: 8px; }
   .workspace { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .page-title { padding-block: 22px 16px; }
-  .top-actions { gap: 12px; }
+  .top-actions { flex-wrap: wrap; gap: 8px; }
   .date-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .results { position: static; max-height: none; overflow: visible; }
   .plan-shortcut {

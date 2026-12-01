@@ -5,6 +5,7 @@
     '计算 Codex 重置卡什么时候用。输入剩余周额度、5 小时窗口、卡片到期和订阅变更，比较用卡与不用卡的预计可用额度。': 'Find when to use Codex reset cards. Compare projected usage with and without resets based on weekly and 5-hour limits, card expiry, and plan changes.',
     'Codex 重置卡与额度规划器 | Resetwise': 'Codex Reset Card & Quota Planner | Resetwise',
     '快捷操作': 'Quick actions',
+    '在 GitHub 查看 Resetwise': 'View Resetwise on GitHub',
     '在 X 上联系我': 'Contact me on X',
     'Codex 重置卡与额度规划器': 'Codex Reset Card & Quota Planner',
     '结合自然刷新、卡片到期和订阅变更，比较用卡前后预计能用多少 Codex 额度。': 'Compare projected Codex usage with and without resets around scheduled refreshes, card expiry, and subscription changes.',
