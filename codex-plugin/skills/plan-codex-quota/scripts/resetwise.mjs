@@ -74,7 +74,9 @@ export function buildInput(usage, settings = {}) {
   const missing = [];
   const subscription = settings.subscription ?? {};
   if (!Number.isSafeInteger(subscription.end)) missing.push('subscription.end');
-  const active = subscription.end > usage.snapshot;
+  const channel = subscription.channel === 'ios' ? 'ios' : 'web';
+  const graceDays = channel === 'ios' ? subscription.graceDays ?? 3 : 0;
+  const active = subscription.end + Math.round(graceDays * 1440) > usage.snapshot;
   let tierChange;
   if (settings.tierChange) {
     const { from = tiers.get(usage.planType), to, at, weeklyPercent, shortAmount } = settings.tierChange;
@@ -107,7 +109,7 @@ export function buildInput(usage, settings = {}) {
 
   return { input: {
     timeZone: usage.timeZone, snapshot: usage.snapshot, mode: settings.mode ?? 'extreme', hours: settings.hours ?? [480, 1380],
-    subscription: { end: subscription.end, channel: subscription.channel === 'ios' ? 'ios' : 'web', graceDays: 0,
+    subscription: { end: subscription.end, channel, graceDays,
       renew: tierChange ? true : subscription.renew ?? true,
       allowLapse: subscription.allowLapse ?? null,
       renewDays: subscription.renewDays ?? null, billingDay: subscription.billingDay ?? null },
@@ -194,11 +196,6 @@ export async function first({ usage, settings }, base) {
 
 export async function more({ context, action, direction }) {
   const origin = siteOrigin(context.origin);
-  const { input } = context;
-  if (input.subscription.graceDays !== 0) {
-    const plan = await initialPlan({ ...input, subscription: { ...input.subscription, graceDays: 0 } }, origin);
-    return { ...plan, recalculated: true };
-  }
   const actions = action == null ? context.actions : context.actions.filter(item => item === action);
   const directions = direction == null ? [1, -1] : [direction];
   const jobs = actions.flatMap(item => directions.map(side => ({ action: item, direction: side })));

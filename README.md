@@ -26,7 +26,7 @@ The skill sends planning inputs to the hosted Resetwise planner by default. You 
 2. Paste the GitHub link to the [skill directory](codex-plugin/skills/plan-codex-quota) into Codex and ask it to install the skill with `$skill-installer`.
 3. Invoke `$plan-codex-quota` in Codex.
 
-The skill reads your remaining quota and reset cards. Provide your subscription expiry and any missing card details when prompted. It calculates with a 0-day iOS grace period and returns a written plan and a link that prefills the web form.
+The skill reads your remaining quota and reset cards. Provide your subscription expiry and any missing card details when prompted. For iOS subscriptions, the estimated grace period defaults to 3 days and can be adjusted. The skill returns a written plan and a link that prefills the web form.
 
 <details>
 <summary>Local development, tests, and Vercel deployment</summary>

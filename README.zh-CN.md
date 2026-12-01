@@ -26,7 +26,7 @@ Skill 默认把规划输入发到 Resetwise 线上服务计算。安装后可直
 2. 把 [Skill 目录](codex-plugin/skills/plan-codex-quota)的 GitHub 链接贴给 Codex，请它用 `$skill-installer` 安装。
 3. 在 Codex 中运行 `$plan-codex-quota`。
 
-Skill 会读取剩余额度和重置卡。按提示补充订阅到期时间及缺失的卡片信息。Skill 按 0 天 iOS 宽限期计算，返回文字方案和网页预填链接。
+Skill 会读取剩余额度和重置卡。按提示补充订阅到期时间及缺失的卡片信息。iOS 订阅按预计 3 天宽限期计算，可指定其他天数。Skill 返回文字方案和网页预填链接。
 
 <details>
 <summary>本地开发、测试与 Vercel 部署</summary>

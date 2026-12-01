@@ -73,16 +73,26 @@ test('uses the current account tier and requires a target, effective time, and w
   assert.deepEqual(buildInput(unknown, { subscription, tierChange: knownChange }).input.tierChange, knownChange);
 });
 
-test('plans iOS subscriptions without grace days or a required subscription channel', () => {
+test('defaults iOS grace to three days and respects explicit values only for iOS', () => {
   const profile = usage('prolite', null);
-  const { input: ios } = buildInput(profile, { subscription: { ...subscription, graceDays: 3 } });
-  assert.equal(ios.subscription.channel, 'ios');
-  assert.equal(ios.subscription.graceDays, 0);
-  const { input } = buildInput(profile, { subscription: { end: subscription.end } });
-  assert.equal(input.subscription.channel, 'web');
-  assert.equal(input.subscription.graceDays, 0);
-  const expired = { ...profile, snapshot: subscription.end, weekly: null };
-  assert.ok(buildInput(expired, { subscription: { ...subscription, graceDays: 3 } }).input);
+  assert.equal(buildInput(profile, { subscription }).input.subscription.graceDays, 3);
+  for (const graceDays of [0, 1.5, 7]) {
+    const ios = buildInput(profile, { subscription: { ...subscription, graceDays } }).input.subscription;
+    assert.equal(ios.channel, 'ios');
+    assert.equal(ios.graceDays, graceDays);
+  }
+  for (const channel of [undefined, 'web']) {
+    const web = buildInput(profile, { subscription: { ...subscription, channel, graceDays: 3 } }).input.subscription;
+    assert.equal(web.channel, 'web');
+    assert.equal(web.graceDays, 0);
+  }
+});
+
+test('requests current weekly usage up to the end of iOS grace', () => {
+  const end = subscription.end + 3 * 1440;
+  const profile = { ...usage('prolite', null), weekly: null };
+  assert.deepEqual(buildInput({ ...profile, snapshot: end - 1 }, { subscription }), { missing: ['weekly'] });
+  assert.ok(buildInput({ ...profile, snapshot: end }, { subscription }).input);
 });
 
 test('uses hosted planning by default and accepts a configured local service', async t => {
@@ -145,8 +155,8 @@ test('does not present a same-tier plan when an older service ignores a tier swi
     /did not apply the tier change/);
 });
 
-test('makes a zero-grace plan and finds a later window with the same quota', async () => {
-  const original = await first({ usage: usage('plus', short), settings: { subscription } }, origin);
+test('makes an explicit zero-grace plan and finds a later window with the same quota', async () => {
+  const original = await first({ usage: usage('plus', short), settings: { subscription: { ...subscription, graceDays: 0 } } }, origin);
   assert.equal(original.total, 888);
   assert.equal(original.baseline, 686);
   assert.deepEqual(original.steps.filter(step => step.kind === 'card').map(step => step.gain), [30, 96, 76]);
@@ -168,21 +178,16 @@ test('makes a zero-grace plan and finds a later window with the same quota', asy
   assert.equal(afterRenewal.steps.at(-1).window, '12/8 13:01 – 12/8 15:59');
 });
 
-test('recalculates a previous grace-period plan before searching for more', async () => {
-  const { input } = buildInput(usage('plus', short), { subscription });
-  const previousInput = { ...input, subscription: { ...input.subscription, graceDays: 3 } };
-  const response = await fetch(origin + '/api/plan', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ operation: 'plan', input: previousInput }),
-  });
-  assert.equal(response.status, 200);
-  const previous = JSON.parse((await response.text()).trim().split('\n').at(-1)).value;
-  assert.equal(previous.total, 916);
+test('keeps three-day iOS grace in the prefill and subsequent alternatives', async () => {
+  const original = await first({ usage: usage('plus', short), settings: { subscription } }, origin);
+  const encoded = new URLSearchParams(new URL(original.url).hash.slice(1)).get('prefill');
+  assert.equal(JSON.parse(Buffer.from(encoded, 'base64url')).subscription.graceDays, 3);
+  assert.equal(original.total, 916);
 
-  const plan = await more({ context: { origin, input: previousInput, token: previous.planToken } });
-  assert.equal(plan.recalculated, true);
-  assert.equal(plan.context.input.subscription.graceDays, 0);
-  assert.equal(plan.total, 888);
+  const next = await more({ context: original.context, action: 3, direction: 1 });
+  assert.equal(next.total, original.total);
+  assert.deepEqual(next.context.input.subscription, original.context.input.subscription);
+  assert.notEqual(next.steps.find(step => step.number === 3).window, original.steps.find(step => step.number === 3).window);
 });
 
 test('can still make a weekly-only plan when there are zero available cards', async () => {

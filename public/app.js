@@ -1088,7 +1088,7 @@
         setTime(get('tier-at'), tierChange.at);
       }
       continuousOnly.checked = subscription.allowLapse === false;
-      write('grace-days', subscription.graceDays);
+      if (subscription.channel === 'ios' && subscription.graceDays != null) write('grace-days', subscription.graceDays);
       write('renew-days', subscription.renewDays);
       write('billing-day', subscription.billingDay);
       write('long-left', long.remaining);
