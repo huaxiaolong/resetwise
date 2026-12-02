@@ -7,5 +7,15 @@
     "resetAt": "2026-12-02T00:00:00Z",
     "precision": "approximate",
     "status": "scheduled"
+  },
+  {
+    "id": "2127987172976529572",
+    "sourceUrl": "https://x.com/thsottiaux/status/2127987172976529572",
+    "text": "Tomorrow, we reset again. Will just say that it will by by EOD and not a specific time to give a little more flexibility.",
+    "postedAt": "2026-12-02T04:44:12Z",
+    "resetAt": "2026-12-03T00:00:00Z",
+    "precision": "approximate",
+    "note": "The post gives an end-of-day deadline. Resetwise uses the previous announcement’s estimated time for planning.",
+    "status": "scheduled"
   }
 ]
