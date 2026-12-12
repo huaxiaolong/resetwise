@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="计算 Codex 重置卡什么时候用。输入剩余周额度、5 小时窗口、卡片到期和订阅变更，比较用卡与不用卡的预计可用额度。" data-i18n data-i18n-attribute="content">
-  <meta name="theme-color" content="#f5f4fb">
+  <meta name="theme-color" content="#f5f7fb">
   <title data-i18n>Codex 重置卡与额度规划器 | Resetwise</title>
   <link rel="canonical" href="https://codex-resetwise.vercel.app/">
   <meta property="og:type" content="website">
@@ -12,11 +12,11 @@
   <meta property="og:title" content="Codex 重置卡与额度规划器 | Resetwise" data-i18n data-i18n-attribute="content">
   <meta property="og:description" content="计算 Codex 重置卡什么时候用。输入剩余周额度、5 小时窗口、卡片到期和订阅变更，比较用卡与不用卡的预计可用额度。" data-i18n data-i18n-attribute="content">
   <meta property="og:url" content="https://codex-resetwise.vercel.app/">
-  <link rel="stylesheet" href="/style.css?v=35">
-  <script src="/i18n.js?v=42" defer></script>
+  <link rel="stylesheet" href="/style.css?v=36">
+  <script src="/i18n.js?v=43" defer></script>
   <script src="/chart-scale.js?v=3" defer></script>
   <script src="/reset-catalog.js" defer></script>
-  <script src="/app.js?v=56" defer></script>
+  <script src="/app.js?v=57" defer></script>
   <script>
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
   </script>
@@ -38,34 +38,37 @@
   <header class="topbar">
     <div class="shell topbar-inner">
       <a class="brand" href="#top">
-        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="18" height="14" rx="3" fill="currentColor" stroke="none"/><path d="M5 3h14q3 0 3 3v10"/><path stroke="white" d="M8 13a3 3 0 1 0 1-2.3M8 9v3h3"/></svg>
         Resetwise
       </a>
       <nav class="top-actions" aria-label="快捷操作" data-i18n data-i18n-attribute="aria-label">
-        <a class="button button-outline" href="https://github.com/huaxiaolong/resetwise" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看 Resetwise" data-i18n data-i18n-attribute="aria-label"><span aria-hidden="true">☆&nbsp;</span>GitHub</a>
-        <button type="button" class="button button-outline" id="load-example">填写我的额度</button>
-        <button type="button" class="button button-outline language-switch" id="language-toggle" lang="en" aria-label="Switch to English">EN</button>
+        <a id="reset-guide-link" href="/zh/codex-reset-cards.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg><span data-i18n>使用指南</span></a>
+        <a class="github" href="https://github.com/huaxiaolong/resetwise" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看 Resetwise" data-i18n data-i18n-attribute="aria-label"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 1a11 11 0 0 0-3.48 21.44c.55.1.75-.24.75-.53v-2.1c-3.06.66-3.71-1.29-3.71-1.29-.5-1.27-1.22-1.61-1.22-1.61-1-.68.08-.67.08-.67 1.1.08 1.68 1.13 1.68 1.13.98 1.68 2.57 1.19 3.2.91.1-.71.38-1.19.7-1.47-2.44-.28-5.01-1.22-5.01-5.44 0-1.2.43-2.18 1.13-2.95-.11-.28-.49-1.4.11-2.91 0 0 .93-.3 3.03 1.13a10.5 10.5 0 0 1 5.51 0c2.1-1.43 3.02-1.13 3.02-1.13.61 1.51.23 2.63.12 2.91.7.77 1.13 1.75 1.13 2.95 0 4.23-2.58 5.16-5.03 5.43.4.35.75 1.01.75 2.04v3.07c0 .29.2.64.76.53A11 11 0 0 0 12 1Z"/></svg><span>GitHub</span></a>
+        <button type="button" class="language-switch" id="language-toggle" lang="en" aria-label="Switch to English"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><span id="language-label">EN</span></button>
       </nav>
     </div>
   </header>
 
   <main class="shell">
-    <h1 class="page-title" data-i18n>Codex 重置卡与额度规划器</h1>
-    <p class="page-intro">
-      <span data-i18n>结合自然刷新、卡片到期和订阅变更，比较用卡前后预计能用多少 Codex 额度。</span>
-      <a id="reset-guide-link" href="/zh/codex-reset-cards.html" data-i18n>Codex 重置卡使用指南</a>
-    </p>
+    <div class="page-heading">
+      <h1 class="page-title" data-i18n>Codex 重置卡与额度规划器</h1>
+      <button type="button" class="button button-outline" id="load-example">填写我的额度</button>
+    </div>
 
     <div class="workspace">
       <form class="settings panel" id="settings" novalidate aria-labelledby="settings-title">
         <a class="plan-shortcut" id="plan-shortcut" href="#results-title" hidden>
-          <span class="shortcut-summary"><span id="shortcut-label">使用方案</span><strong id="shortcut-time"></strong></span>
-          <strong class="shortcut-gain" id="shortcut-gain"></strong>
+          <span class="shortcut-summary">
+            <span id="shortcut-label">使用方案</span>
+            <span class="shortcut-values"><strong id="shortcut-total"></strong><strong id="shortcut-gain"></strong></span>
+            <span id="shortcut-time"></span>
+          </span>
+          <svg class="shortcut-art" viewBox="0 0 360 240" aria-hidden="true"><use href="#deck"/></svg>
           <span aria-hidden="true">↓</span>
         </a>
         <div class="settings-top">
           <div class="section-heading">
-            <h2 id="settings-title" data-i18n>计算条件</h2>
+            <h2 id="settings-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z"/></svg><span data-i18n>计算条件</span></h2>
             <span id="result-status" class="result-status" role="status">正在载入示例</span>
           </div>
           <fieldset class="mode-picker">
@@ -230,17 +233,71 @@
       </form>
 
       <section class="results" id="results-title" tabindex="-1" aria-label="使用方案" data-i18n data-i18n-attribute="aria-label">
+        <p class="empty-plan panel" data-i18n>填写计算条件后，点击「计算使用方案」查看预计额度和用卡时间。</p>
         <div class="result-body" id="result-body" aria-busy="true">
           <div class="plan-overview">
-            <article class="ticket" aria-labelledby="recommendation">
-              <div class="ticket-main">
-                <div>
-                  <p class="ticket-label" data-i18n>重置卡方案</p>
-                  <h2 id="recommendation">正在计算</h2>
-                  <p class="ticket-detail" id="recommendation-detail" hidden></p>
-                </div>
-                <div class="ticket-icon" aria-hidden="true"><i></i></div>
+            <section class="comparison" id="comparison" aria-labelledby="comparison-title">
+              <svg class="card-art" viewBox="0 0 360 240" aria-hidden="true">
+                <defs>
+                  <linearGradient id="face" x1="0" y1="0" x2="1" y2=".85">
+                    <stop stop-color="#8fbcff"/><stop offset=".42" stop-color="#417cff"/><stop offset="1" stop-color="#2343db"/>
+                  </linearGradient>
+                  <linearGradient id="edge" x2=".8" y2=".8">
+                    <stop stop-color="#fff"/><stop offset="1" stop-color="#85afff"/>
+                  </linearGradient>
+                  <path id="pass" d="M15 0H177Q192 0 192 15V48a12 12 0 0 0 0 24v33q0 15-15 15H15q-15 0-15-15V72a12 12 0 0 0 0-24V15Q0 0 15 0Z"/>
+                  <clipPath id="trim"><use href="#pass"/></clipPath>
+                  <path id="shine" d="M0-14Q1-1 12 0Q1 1 0 14Q-1 1-12 0Q-1-1 0-14"/>
+                </defs>
+                <g fill="none" stroke="#fff" stroke-width="1.2">
+                  <ellipse cx="182" cy="125" rx="179" ry="67" transform="rotate(-23 182 125)"/>
+                  <ellipse cx="182" cy="125" rx="166" ry="60" transform="rotate(22 182 125)" stroke-dasharray="4 5"/>
+                </g>
+                <g id="deck" stroke="url(#edge)" stroke-width="2">
+                  <use href="#pass" transform="translate(116 49) rotate(15)" fill="#abc9ff"/>
+                  <use href="#pass" transform="translate(86 53) rotate(3)" fill="#deeaff"/>
+                  <g transform="translate(47 80) rotate(-15)">
+                    <use href="#pass" y="4" fill="#274dd3" stroke="#3059e5"/>
+                    <use href="#pass" fill="url(#face)"/>
+                    <g clip-path="url(#trim)" fill="none" stroke="white">
+                      <path d="M145 0v120" stroke-dasharray="5 5" opacity=".6"/>
+                      <path d="M162 27v66m5-66v66m4-66v66m5-66v66" stroke-width="2.5" opacity=".55"/>
+                      <g stroke-width=".7" opacity=".35">
+                        <circle cx="20" cy="144" r="64"/><circle cx="20" cy="144" r="70"/><circle cx="20" cy="144" r="76"/><circle cx="20" cy="144" r="82"/>
+                        <circle cx="124" cy="-8" r="47"/><circle cx="124" cy="-8" r="53"/><circle cx="124" cy="-8" r="59"/>
+                      </g>
+                      <path d="M50 57a24 24 0 1 1 6 20M50 40v17h17" stroke-linecap="round" stroke-linejoin="round" stroke-width="8"/>
+                    </g>
+                  </g>
+                </g>
+                <use href="#shine" x="53" y="44" fill="#6294ff"/>
+                <use href="#shine" x="301" y="180" fill="white"/>
+                <use href="#shine" transform="translate(320 160) scale(.48)" fill="#6294ff"/>
+              </svg>
+              <h2 id="comparison-title" data-i18n>预计可用额度</h2>
+              <div class="quota-total">
+                <strong id="plan-total">—</strong>
+                <span id="gain-metric"><span class="sr-only" data-i18n>可多用</span><strong id="gain">—</strong></span>
               </div>
+              <div class="comparison-row">
+                <span data-i18n>不用卡</span>
+                <div class="meter" aria-hidden="true"><div id="baseline-bar"></div></div>
+                <strong id="baseline">—</strong>
+              </div>
+              <div class="comparison-row" id="plan-row">
+                <span data-i18n>按方案</span>
+                <div class="meter best" aria-hidden="true"><div id="plan-bar"></div></div>
+                <strong id="plan-value">—</strong>
+              </div>
+              <p class="comparison-note"><span id="quota-basis"></span> · <span data-i18n>按尽快用完估算</span></p>
+            </section>
+
+            <article class="ticket panel" aria-labelledby="ticket-title">
+              <div class="section-heading">
+                <h2 id="ticket-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4"/></svg><span data-i18n>重置卡方案</span></h2>
+                <span id="recommendation"></span>
+              </div>
+              <p class="ticket-detail" id="recommendation-detail" hidden></p>
               <ul class="ticket-actions" id="ticket-actions" hidden></ul>
               <section class="plan-adjustment" id="plan-adjustment" aria-label="调整方案" data-i18n data-i18n-attribute="aria-label" hidden>
                 <div class="adjustment-controls">
@@ -258,35 +315,12 @@
                 <button class="ticket-adjust" id="restore-plan" type="button" data-i18n hidden>恢复初始方案</button>
                 <button class="ticket-adjust" id="recalculate" type="submit" form="settings" data-i18n hidden>重新计算</button>
               </div>
-              <div class="ticket-metrics">
-                <div id="gain-metric"><span data-i18n>可多用</span><strong id="gain">—</strong></div>
-                <div><span data-i18n>订阅可用至</span><strong id="access-end">—</strong></div>
-              </div>
+              <div class="ticket-metrics"><span data-i18n>订阅可用至</span> <strong id="access-end">—</strong></div>
             </article>
-
-            <section class="panel comparison" id="comparison" aria-labelledby="comparison-title">
-              <div class="section-heading">
-                <h3 id="comparison-title" data-i18n>预计可用额度</h3>
-                <span id="quota-basis">一轮周额度 = 100%</span>
-              </div>
-              <div class="comparison-row">
-                <span data-i18n>不用卡</span>
-                <div class="meter" aria-hidden="true"><div id="baseline-bar"></div></div>
-                <strong id="baseline">—</strong>
-              </div>
-              <div class="comparison-row" id="plan-row">
-                <span data-i18n>按方案</span>
-                <div class="meter best" aria-hidden="true"><div id="plan-bar"></div></div>
-                <strong id="plan-total">—</strong>
-              </div>
-              <div class="comparison-note">
-                <span data-i18n>按尽快用完估算</span>
-              </div>
-            </section>
 
             <section class="panel timeline" id="plan-detail" aria-labelledby="usage-title" hidden>
               <div class="section-heading">
-                <h3 id="usage-title" data-i18n>方案时间线</h3>
+                <h3 id="usage-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12v3H3zM9 11h12v3H9zM5 17h10v3H5z"/></svg><span data-i18n>方案时间线</span></h3>
                 <div class="chart-actions">
                   <button class="button button-outline" type="button" id="chart-restore" data-i18n disabled>恢复初始方案</button>
                   <button class="button button-outline" type="button" id="chart-expand" aria-haspopup="dialog" aria-controls="chart-dialog" aria-expanded="false">
@@ -319,7 +353,7 @@
 
           <section class="panel timeline plan-breakdown" id="plan-breakdown" aria-labelledby="plan-steps-title" hidden>
             <div class="section-heading">
-              <h3 id="plan-steps-title" data-i18n>操作步骤</h3>
+              <h3 id="plan-steps-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l2 2 3-4m3 2h10M3 16l2 2 3-4m3 2h10"/></svg><span data-i18n>操作步骤</span></h3>
               <span id="plan-steps-hours" hidden></span>
             </div>
             <p id="usage-scenario" class="usage-scenario"></p>
@@ -366,7 +400,7 @@
   <template id="card-template">
     <div class="card-field">
       <label class="field"><span></span><input type="datetime-local" required></label>
-      <button type="button" class="remove-button" data-i18n>移除</button>
+      <button type="button" class="remove-button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
     </div>
   </template>
 </body>

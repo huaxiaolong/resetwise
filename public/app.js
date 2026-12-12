@@ -1254,6 +1254,7 @@
       const value = document.createElement('strong');
       const timing = document.createElement('div');
       timing.className = 'ticket-action-time';
+      if (action.key === 'renewal') row.className = 'renewal';
       label.textContent = action.title;
       if (action.gain) {
         const gain = document.createElement('span');
@@ -1289,7 +1290,10 @@
       ? t('{tier} 一轮周额度 = 100%', { tier: tierName(result.renewal.from) }) : t('一轮周额度 = 100%'));
     text('baseline', quotaPercent(result.baseline));
     get('plan-row').hidden = !result.cards.length;
-    text('plan-total', quotaPercent(result.total));
+    const totalLabel = quotaPercent(result.total);
+    text('plan-total', totalLabel);
+    text('plan-value', totalLabel);
+    text('shortcut-total', expired ? '' : totalLabel);
     const max = Math.max(1, result.total, result.baseline);
     get('baseline-bar').style.width = result.baseline / max * 100 + '%';
     get('plan-bar').style.width = result.total / max * 100 + '%';
@@ -1303,8 +1307,8 @@
     lastPlan = { result, input };
     drawPlan(result, input);
     if (pending) setStatus('初步方案 · 继续比较中');
-    else if (result !== originalPlan) setStatus('已采用调整方案', '使用方案');
-    else setStatus(example ? '示例' : '已计算', example ? '示例' : '使用方案');
+    else if (result !== originalPlan) setStatus('已采用调整方案', '预计可用额度');
+    else setStatus(example ? '示例' : '已计算', result.start >= result.end ? '使用方案' : '预计可用额度');
     resultBody.hidden = false;
     planShortcut.hidden = false;
     resultBody.removeAttribute('data-stale');
@@ -1349,7 +1353,7 @@
     }
   }
 
-  async function calculate(showOnMobile = false) {
+  async function calculate(showResults = false) {
     const current = ++revision;
     if (useCatalogDefaults && catalogLoad) {
       await catalogLoad;
@@ -1374,7 +1378,7 @@
       originalPlan = result;
       prepareActiveChoices(result);
       showPlan(result, input);
-      if (showOnMobile && matchMedia('(max-width: 700px)').matches) {
+      if (showResults && (matchMedia('(max-width: 700px)').matches || resultsPanel.getBoundingClientRect().top < 0)) {
         get('results-title').scrollIntoView({ block: 'start' });
         get('results-title').focus({ preventScroll: true });
       }
@@ -1501,7 +1505,7 @@
     percentFormat = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 });
     copy.apply();
     get('reset-guide-link').href = language === 'en' ? '/codex-reset-cards.html' : '/zh/codex-reset-cards.html';
-    languageButton.textContent = language === 'en' ? '中文' : 'EN';
+    get('language-label').textContent = language === 'en' ? '中文' : 'EN';
     languageButton.lang = language === 'en' ? 'zh-CN' : 'en';
     languageButton.setAttribute('aria-label', language === 'en' ? '切换至中文' : 'Switch to English');
     syncForm();
