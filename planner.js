@@ -119,6 +119,7 @@
     const segment = model.segments[state.segment];
     const { weeklyCap, shortCap, enabled } = segment.quota;
     const begins = segment.at === time;
+    const weeklyRemaining = state.long;
     if (begins && segment.lapse) {
       state.long = 0;
       state.short = enabled & SHORT ? 0 : Infinity;
@@ -154,7 +155,9 @@
     if (!begins) return;
     for (const scope of segment.resets) {
       resetLimits(state, model, scope, true, moving);
-      events?.push({ at: time, type: 'announced', scope });
+      // Only the quota available before this minute could have been used before the announcement.
+      events?.push({ at: time, type: 'announced', scope,
+        before: { used: state.used, weeklyRemaining: scope & LONG ? weeklyRemaining : null } });
     }
   }
 

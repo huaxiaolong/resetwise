@@ -467,6 +467,24 @@ test('an announced reset restarts both weekly and 5-hour cycles', () => {
   assert.equal(cycles.find(event => event.scope & 2).at, announcedAt + 5 * HOUR);
 });
 
+test('reports usage and remaining weekly quota before each announced reset without cards', () => {
+  const first = start + HOUR;
+  const second = first + 5 * HOUR;
+  const input = scenario({ cards: [], rate: undefined,
+    long: { end: start + DAY, remaining: 45 },
+    short: { amount: 16, remaining: 50, end: start + 4 * HOUR },
+    resets: [{ at: first }, { at: second }],
+  });
+  assert.deepEqual(finish(planReset(input)).events.filter(event => event.type === 'announced'), [
+    { at: first, type: 'announced', scope: 3, before: { used: 8, weeklyRemaining: 37 } },
+    { at: second, type: 'announced', scope: 3, before: { used: 24, weeklyRemaining: 84 } },
+  ]);
+
+  input.long.remaining = 6;
+  assert.deepEqual(finish(planReset(input)).events.find(event => event.type === 'announced').before,
+    { used: 6, weeklyRemaining: 0 });
+});
+
 test('simultaneous weekly, 5-hour and announced resets precede card eligibility', () => {
   const input = scenario({ rate: undefined });
   const at = start + HOUR;
@@ -482,7 +500,7 @@ test('simultaneous weekly, 5-hour and announced resets precede card eligibility'
   assert.equal(result.total, 16);
   assert.deepEqual(result.events, [
     { at, type: 'cycle', scope: 3 },
-    { at, type: 'announced', scope: 3 },
+    { at, type: 'announced', scope: 3, before: { used: 0, weeklyRemaining: 0 } },
   ]);
 });
 
@@ -497,7 +515,7 @@ test('a starting-minute announcement applies and a refresh at the access end doe
 
   assert.equal(result.reason, 'ineligible');
   assert.equal(result.total, 16);
-  assert.deepEqual(result.events, [{ at: start, type: 'announced', scope: 3 }]);
+  assert.deepEqual(result.events, [{ at: start, type: 'announced', scope: 3, before: { used: 0, weeklyRemaining: 0 } }]);
 });
 
 test('only announcements for enabled limits during active subscription access are applied', () => {
@@ -510,7 +528,7 @@ test('only announcements for enabled limits during active subscription access ar
   const result = calculate(input);
 
   assert.equal(result.total, 110);
-  assert.deepEqual(result.events, [{ at, type: 'announced', scope: 1 }]);
+  assert.deepEqual(result.events, [{ at, type: 'announced', scope: 1, before: { used: 10, weeklyRemaining: 0 } }]);
 });
 
 test('short quota limits the same consumption and a short-only card leaves the weekly schedule alone', () => {

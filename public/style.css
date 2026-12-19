@@ -256,7 +256,7 @@ details[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px)
 #results-title { scroll-margin-top: 12px; }
 .section-heading > .result-status { font-size: .76rem; font-weight: 620; color: #2454d9; background: var(--accent-soft); padding: 5px 9px; border-radius: 5px; }
 .result-body, .plan-overview { display: grid; gap: 20px; min-width: 0; }
-.result-body[data-stale] .comparison { filter: saturate(.55); }
+.result-body[data-stale] :is(.comparison, .reset-outlook) { filter: saturate(.55); }
 .comparison {
   position: relative;
   min-width: 0;
@@ -289,6 +289,9 @@ details[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px)
 }
 .ticket, .timeline { padding: 21px 24px; }
 .ticket-detail { margin-top: 10px; color: var(--muted); font-size: .83rem; }
+.reset-outlook { border-color: #ebd6bd; background: #fff8ee; }
+.reset-outlook-status { margin-top: 9px; font-size: clamp(1.05rem, 3vw, 1.4rem); font-weight: 700; }
+.reset-outlook .ticket-detail { margin-top: 4px; }
 .settings-top .section-heading, .ticket .section-heading { align-items: center; }
 .ticket #recommendation { font-weight: 600; font-size: .82rem; color: var(--accent); }
 .ticket-actions { margin: 12px 0 0; padding: 0; list-style: none; }
@@ -437,6 +440,8 @@ details[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px)
 .plan-sequence:not(:has(.plan-node)) > li { margin-inline-start: 0; }
 .plan-node { padding: 9px 11px; border: 1px solid #e0e7f4; border-radius: 8px; background: #f7f9ff; }
 .plan-node::before { position: absolute; inset-block-start: 15px; inset-inline-start: -25px; width: 13px; height: 9px; border-radius: 3px; background: var(--mark-ink); box-shadow: 0 0 0 3px var(--paper); content: ""; }
+.plan-node.announced { border-color: #ebd6bd; background: #fff8ee; }
+.plan-node.announced .step-value { color: var(--mark-ink); }
 .plan-node.renewal::before { inset-inline-start: -26px; }
 .plan-phase { padding: 3px 4px 3px 10px; }
 .plan-phase .step-heading, .plan-phase .step-value { color: var(--muted); font-size: .77rem; }
@@ -490,7 +495,7 @@ details[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px)
   width: 14px;
   height: 7px;
 }
-.plan-chart-point.announced::before, .timeline-name.announced::before {
+.plan-chart-point.announced::before, .plan-node.announced::before, .timeline-name.announced::before {
   width: 14px;
   height: 14px;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 5v6h-6M20 11a8 8 0 1 0-2.3 6.8'/%3E%3C/svg%3E") center / contain no-repeat;

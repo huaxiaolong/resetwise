@@ -149,7 +149,9 @@ test('merges eligible defaults once, respects explicit lists and keeps manual ed
   const legacy = await solve(input);
   const explicit = await solve({ ...input, resetMode: 'explicit' });
   assert.deepEqual(legacy.effectiveResets, [notice]);
-  assert.equal(legacy.events.filter(e => e.type === 'announced').length, 1);
+  assert.deepEqual(legacy.events.filter(e => e.type === 'announced'), [
+    { at: notice.at, type: 'announced', scope: 1, before: { used: 0, weeklyRemaining: 0 } },
+  ]);
   assert.deepEqual(explicit.effectiveResets, []);
   assert.ok(legacy.total > explicit.total);
   const edited = { ...notice, at: notice.at + 10 };

@@ -767,6 +767,17 @@
       });
   }
 
+  function resetRemainingLabel({ before }) {
+    const remaining = before?.weeklyRemaining;
+    if (remaining == null) return '';
+    return remaining <= EPSILON ? t('预计可用完周额度')
+      : t('预计剩余周额度 {value}', { value: quotaPercent(remaining) });
+  }
+
+  function resetUsageLabel({ before }) {
+    return before ? t('重置前预计用量 {value}', { value: quotaPercent(before.used) }) : '';
+  }
+
   function renderPlanTimeline(result, input, actions) {
     const hours = get('plan-steps-hours');
     hours.hidden = input.mode !== 'healthy';
@@ -789,8 +800,18 @@
         value: t('阶段用量 {value}', { value: quotaPercent(total) }) });
       phaseStart = at;
     }
-    for (const action of actions) {
-      usageUntil(action.at);
+    const byKey = new Map(actions.map(action => [action.key, action]));
+    for (const event of result.events) {
+      const { at, type, scope } = event;
+      if (type === 'announced') {
+        usageUntil(at);
+        steps.push({ key: 'announced', title: t('公告自动重置'), value: dateLabel(at),
+          detail: [scopeText(scope), resetRemainingLabel(event)].filter(Boolean).join(' · ') });
+        continue;
+      }
+      const action = byKey.get(type === 'card' ? event.number : type === 'tier-change' ? 'renewal' : type);
+      if (!action) continue;
+      usageUntil(at);
       steps.push(action);
     }
     usageUntil(result.end);
@@ -798,7 +819,7 @@
     const template = get('plan-step-template');
     get('plan-steps-list').replaceChildren(...steps.map(({ key, title, value, detail, gain, phase }) => {
       const row = template.content.firstElementChild.cloneNode(true);
-      row.className = phase ? 'plan-phase' : key === 'renewal' ? 'plan-node renewal' : 'plan-node card';
+      row.className = phase ? 'plan-phase' : 'plan-node ' + (typeof key === 'number' ? 'card' : key);
       row.querySelector('strong').textContent = title;
       const valueLabel = row.querySelector('.step-value');
       valueLabel.textContent = value;
@@ -1068,7 +1089,7 @@
     for (const { at } of announcements) {
       const applied = result.events.find(event => event.type === 'announced' && event.at === at);
       let quota = t('未计入本次推演');
-      if (applied) quota = scopeText(applied.scope);
+      if (applied) quota = [resetUsageLabel(applied), resetRemainingLabel(applied), scopeText(applied.scope)].filter(Boolean).join(' · ');
       else if (at < result.start) quota = t('早于推演起点，未计入额度');
       else if (at >= result.end) quota = t('已到推演截止时间，未计入额度');
       periods.push({ label: t('公告自动重置'), kind: 'announced', start: at, end: at,
@@ -1239,9 +1260,22 @@
   function drawPlan(result, input) {
     const actions = actionsFor(result);
     const expired = result.start >= result.end;
-    text('recommendation', t(expired ? '订阅已到期' : '安排 {used} / {total} 张', {
+    const hasCards = input.cards.length > 0;
+    const nextReset = !hasCards && result.events.find(event => event.type === 'announced' && event.before?.weeklyRemaining != null);
+    get('reset-outlook').hidden = !nextReset;
+    const resetStatus = nextReset ? resetRemainingLabel(nextReset) : '';
+    if (nextReset) {
+      text('reset-outlook-time', t('预计 {time}', { time: dateLabel(nextReset.at) }));
+      text('reset-outlook-status', resetStatus);
+      text('reset-outlook-usage', resetUsageLabel(nextReset));
+    }
+    const cardCount = hasCards ? t('安排 {used} / {total} 张', {
       used: result.cards.length, total: input.cards.length,
-    }));
+    }) : '';
+    const recommendation = expired ? t('订阅已到期') : cardCount;
+    text('ticket-title-label', t(hasCards ? '重置卡方案' : '订阅安排'));
+    text('recommendation', recommendation);
+    get('recommendation').hidden = !recommendation;
     const unused = result.unusedCards.map(cardName).join(t('、'));
     text('recommendation-detail', t('未安排 {cards}', { cards: unused }));
     get('recommendation-detail').hidden = !unused;
@@ -1296,7 +1330,7 @@
     get('baseline-bar').style.width = result.baseline / max * 100 + '%';
     get('plan-bar').style.width = result.total / max * 100 + '%';
     renderPlanDetail(result, input, actions);
-    text('shortcut-time', get('recommendation').textContent);
+    text('shortcut-time', resetStatus || recommendation);
     text('shortcut-gain', gainLabel);
     drawAdjustment();
   }
