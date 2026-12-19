@@ -184,9 +184,9 @@ function present(result, input, origin, seen) {
   const announcedResets = resets.map(reset => ({ ...reset, time: label(reset.at),
     applied: result.events.some(event => event.type === 'announced' && event.at === reset.at) }));
   return { total: result.total, baseline: result.baseline, availableUntil: label(result.end), steps,
-    unusedCards: result.unusedCards, url: origin + '/#prefill=' + prefill,
+    unusedCards: result.unusedCards, url: hostedOrigin + '/#prefill=' + prefill,
     announcedResets,
-    ...(resets.some(reset => reset.announcementId) && { announcementHistoryUrl: origin + '/reset-announcements.json' }),
+    ...(resets.some(reset => reset.announcementId) && { announcementHistoryUrl: hostedOrigin + '/reset-announcements.json' }),
     ...(input.tierChange ? { quotaBasis: input.tierChange.from } : {}),
     context: { origin, input: pinnedInput, token: result.planToken, total: result.total, actions, seen: [...seen, planKey(result)] } };
 }

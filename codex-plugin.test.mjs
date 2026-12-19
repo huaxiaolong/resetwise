@@ -6,6 +6,7 @@ import { buildInput, first, more, normalizeUsage } from './codex-plugin/skills/p
 
 const ms = value => Date.parse(value + '+08:00');
 const minute = value => ms(value) / 60_000;
+const publicOrigin = 'https://codex-resetwise.vercel.app';
 const snapshot = '2026-11-21T09:00';
 const weekly = { windowDurationMins: 10_080, usedPercent: 14, resetsAt: ms('2026-11-27T09:00') / 1000 };
 const short = { windowDurationMins: 300, usedPercent: 0, resetsAt: null };
@@ -129,7 +130,7 @@ test('pins the effective announcements in a prefill and its follow-up after a re
   assert.deepEqual(pinned.resets, [announced]);
   assert.deepEqual(original.context.input, pinned);
   assert.equal(original.announcedResets[0].applied, true);
-  assert.equal(original.announcementHistoryUrl, origin + '/reset-announcements.json');
+  assert.equal(original.announcementHistoryUrl, publicOrigin + '/reset-announcements.json');
 
   catalogAt += 60;
   const revised = await first(params, origin);
@@ -140,6 +141,9 @@ test('pins the effective announcements in a prefill and its follow-up after a re
   assert.deepEqual(replayedPlan.effectiveResets, [announced]);
   assert.equal(replayedPlan.total, original.total);
   const alternate = await more({ context: original.context, action: 3, direction: 1 });
+  assert.equal(alternate.context.origin, origin);
+  assert.equal(new URL(alternate.url).origin, publicOrigin);
+  assert.equal(alternate.url, original.url);
   assert.deepEqual(alternate.context.input, pinned);
   assert.deepEqual(alternate.announcedResets, original.announcedResets);
   const cleared = await first({ ...params, settings: { subscription, resets: [] } }, origin);
@@ -160,7 +164,7 @@ test('pins the input resets used by an older service without catalog support', a
   assert.equal(plan.announcementHistoryUrl, undefined);
 });
 
-test('uses hosted planning by default and accepts a configured local service', async t => {
+test('keeps prefill links public when planning against a local service', async t => {
   const savedOrigin = process.env.RESETWISE_BASE_URL;
   t.after(() => {
     if (savedOrigin === undefined) delete process.env.RESETWISE_BASE_URL;
@@ -174,13 +178,14 @@ test('uses hosted planning by default and accepts a configured local service', a
   const input = { usage: usage('prolite', null), settings: { subscription } };
 
   const hosted = await first(input);
-  assert.equal(request.mock.calls[0].arguments[0], 'https://codex-resetwise.vercel.app/api/plan');
-  assert.equal(new URL(hosted.url).origin, 'https://codex-resetwise.vercel.app');
+  assert.equal(request.mock.calls[0].arguments[0], publicOrigin + '/api/plan');
+  assert.equal(new URL(hosted.url).origin, publicOrigin);
 
   process.env.RESETWISE_BASE_URL = origin;
   const local = await first(input);
   assert.equal(request.mock.calls[1].arguments[0], origin + '/api/plan');
-  assert.equal(new URL(local.url).origin, origin);
+  assert.equal(local.context.origin, origin);
+  assert.equal(local.url, hosted.url);
 });
 
 test('passes a continuous annual renewal through the Skill and its prefill link', async () => {
