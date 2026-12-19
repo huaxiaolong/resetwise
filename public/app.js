@@ -186,9 +186,7 @@
     [...cardFields.children].forEach((row, index) => {
       const number = index + 1;
       row.querySelector('label span').textContent = t('第 {number} 张到期', { number });
-      const remove = row.querySelector('button');
-      remove.hidden = cardFields.children.length === 1;
-      remove.setAttribute('aria-label', t('移除第 {number} 张重置卡', { number }));
+      row.querySelector('button').setAttribute('aria-label', t('移除第 {number} 张重置卡', { number }));
     });
   }
 
@@ -1421,7 +1419,6 @@
     lastPlan = null;
     resetInputs();
     useCatalogDefaults = true;
-    addCard();
     resultBody.hidden = true;
     planShortcut.hidden = true;
     changed();

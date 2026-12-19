@@ -31,7 +31,7 @@
     '周额度下次刷新': 'Next weekly refresh',
     '订阅到期': 'Subscription expires',
     '重置卡到期': 'Reset card expires',
-    '重置卡': 'Reset cards',
+    '重置卡（选填）': 'Reset cards (optional)',
     '添加重置卡': 'Add reset card',
     '第 {number} 张到期': 'Card {number} expires',
     '移除第 {number} 张重置卡': 'Remove reset card {number}',
