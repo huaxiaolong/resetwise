@@ -27,5 +27,25 @@
     "precision": "approximate",
     "note": "The post gives a deadline of 4 p.m. PST. Resetwise uses that deadline as the planning estimate.",
     "status": "scheduled"
+  },
+  {
+    "id": "2136547424890200433",
+    "sourceUrl": "https://x.com/thsottiaux/status/2136547424890200433",
+    "text": "Reset lands before 1pm PST today. Hope you have a fabulous day.",
+    "postedAt": "2026-12-25T19:39:35Z",
+    "resetAt": "2026-12-25T21:00:00Z",
+    "precision": "approximate",
+    "note": "The post gives a deadline of 1 p.m. PST. Resetwise uses that deadline as the planning estimate.",
+    "status": "scheduled"
+  },
+  {
+    "id": "2136595292728484104",
+    "sourceUrl": "https://x.com/thsottiaux/status/2136595292728484104",
+    "text": "Mostly propagated. Second reset landing tomorrow by 4pm PST. Enjoy the holidays. https://t.co/eERjrvivMD",
+    "postedAt": "2026-12-25T22:49:48Z",
+    "resetAt": "2026-12-27T00:00:00Z",
+    "precision": "approximate",
+    "note": "The post gives a deadline of 4 p.m. PST. Resetwise uses that deadline as the planning estimate.",
+    "status": "scheduled"
   }
 ]
