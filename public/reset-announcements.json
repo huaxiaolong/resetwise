@@ -47,5 +47,15 @@
     "precision": "approximate",
     "note": "The post gives a deadline of 4 p.m. PST. Resetwise uses that deadline as the planning estimate.",
     "status": "scheduled"
+  },
+  {
+    "id": "2136995950824673692",
+    "sourceUrl": "https://x.com/thsottiaux/status/2136995950824673692",
+    "text": "Plus reset got a bit stuck, but done now. Tomorrow there is another one to celebrate the holidays. Lands by 4pm PST.",
+    "postedAt": "2026-12-27T01:21:52Z",
+    "resetAt": "2026-12-28T00:00:00Z",
+    "precision": "approximate",
+    "note": "The post gives a deadline of 4 p.m. PST. Resetwise uses that deadline as the planning estimate.",
+    "status": "scheduled"
   }
 ]
