@@ -18,7 +18,7 @@ Find when to use your Codex reset cards and compare how much quota you can use i
 - **Adjust a card on the timeline.** Select a card and drag it to another available window. By default, moves preserve the projected total. Turn on **Allow lower quota** to explore more times.
 - **Fit your limits and schedule.** Account for weekly quotas, optional 5-hour windows, and up to three announced resets. Use Healthy mode to plan around your waking hours.
 
-Personal plans include applicable reset announcements. You can check the source post on X and edit the estimated time. The website and Codex skill share the same [announcement history](public/reset-announcements.json).
+Personal plans include applicable reset announcements. You can check the source post on X and edit the estimated time. The website and Codex skill share the same [announcement history](https://codex-resetwise.vercel.app/reset-announcements.json).
 
 ## Codex skill
 
@@ -41,7 +41,9 @@ node --test
 
 The website and tests run with Node.js alone and have been verified on Node.js 24.
 
-Vercel uses `vercel.json` to serve `public/` and runs the planner through `api/plan.mjs`. When deploying multiple instances, set the same randomly generated `RESETWISE_PLAN_SECRET` on each server to sign and verify plan tokens.
+Vercel serves `public/` and runs the planner through `api/plan.mjs`. When deploying multiple instances, set the same randomly generated `RESETWISE_PLAN_SECRET` on each server to sign and verify plan tokens.
+
+[Automatic collection](docs/local-development.md#启用抓取) uses one private Vercel Blob store. Builds and scheduled runs merge the announcements. The website and planner API both fetch `/reset-announcements.json` through the CDN, which caches it for 15 minutes. If Blob is unavailable, the endpoint serves the deployment snapshot, which includes the announcements tracked in Git.
 
 </details>
 

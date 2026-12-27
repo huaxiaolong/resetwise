@@ -346,11 +346,7 @@
   async function loadBulletin() {
     get('retry-bulletin').disabled = true;
     try {
-      const response = await fetch('/reset-announcements.json', { cache: 'no-cache', signal: AbortSignal.timeout(5000) });
-      if (!response.ok) throw new Error();
-      const catalog = await response.json();
-      if (!Array.isArray(catalog)) throw new Error();
-      resetCatalog = catalog;
+      resetCatalog = await window.ResetwiseUpcomingResets.load();
       catalogFailed = false;
     } catch {
       catalogFailed = true;

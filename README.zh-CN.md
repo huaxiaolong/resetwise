@@ -18,7 +18,7 @@
 - **在时间线上调整用卡。** 选中一张卡，拖到其他可用时段。默认保持预计总额度。打开「允许降低额度」可比较更多时段。
 - **纳入额度规则和作息。** 可设置周额度、5 小时窗口和最多 3 条自动重置公告。健康模式按可用时段规划。
 
-个人方案会预填适用的自动重置预告，可查看 X 原帖并修改预计时间。网页和 Skill 使用同一份[公告历史](public/reset-announcements.json)。
+个人方案会预填适用的自动重置预告，可查看 X 原帖并修改预计时间。网页和 Skill 使用同一份[公告历史](https://codex-resetwise.vercel.app/reset-announcements.json)。
 
 ## 在 Codex 中使用 Skill
 
@@ -41,7 +41,9 @@ node --test
 
 网页和测试可直接用 Node.js 运行，已在 Node.js 24 上验证。
 
-Vercel 使用 `vercel.json` 发布 `public/`，并通过 `api/plan.mjs` 运行规划器。多实例部署时，在服务端为各实例设置同一个随机的 `RESETWISE_PLAN_SECRET`，用于签名和验证方案令牌。
+Vercel 发布 `public/` 并通过 `api/plan.mjs` 运行规划器。多实例部署时，在服务端为各实例设置同一个随机的 `RESETWISE_PLAN_SECRET`，用于签名和验证方案令牌。
+
+[启用自动抓取](docs/local-development.md#启用抓取)只需一个私有 Vercel Blob 存储。部署和定时任务合并公告。网页和规划 API 通过 CDN 读取 `/reset-announcements.json`，缓存 15 分钟。Blob 不可用时，公告接口返回包含 Git 公告的部署快照。
 
 </details>
 

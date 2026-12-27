@@ -1,9 +1,27 @@
 {
+  "buildCommand": "node build-announcements.mjs",
   "outputDirectory": "public",
+  "schedules": {
+    "refresh-announcements": {
+      "schedule": "*/15 * * * *",
+      "function": "api/refresh-announcements"
+    }
+  },
+  "rewrites": [
+    { "source": "/reset-announcements.json", "destination": "/api/announcements" }
+  ],
   "functions": {
     "api/plan.mjs": {
       "supportsCancellation": true,
-      "includeFiles": "public/reset-announcements.json"
+      "includeFiles": "data/reset-announcements.snapshot.json"
+    },
+    "api/announcements.mjs": {
+      "includeFiles": "data/reset-announcements.snapshot.json"
+    },
+    "api/refresh-announcements.mjs": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }],
+      "maxDuration": 60,
+      "includeFiles": "data/reset-announcements.json"
     }
   }
 }

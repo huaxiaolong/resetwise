@@ -508,3 +508,40 @@ test('reports a failed direction, keeps confirmed results, and allows a retry', 
   const retried = await search([later]);
   assert.equal(typeof retried[0].value.choice, 'string');
 });
+
+test('serves the same merged history on both routes without a public refresh endpoint', async () => {
+  const history = await fetch(url + '/reset-announcements.json');
+  const api = await fetch(url + '/api/announcements');
+  assert.deepEqual(await history.json(), await api.json());
+  assert.equal(history.headers.get('cache-control'), 'public, max-age=0, s-maxage=900');
+  const variant = await fetch(url + '/reset-announcements.json?extra=1', { redirect: 'manual' });
+  assert.equal(variant.status, 308);
+  assert.equal(variant.headers.get('location'), '/reset-announcements.json');
+  assert.equal((await fetch(url + '/reset-announcements.json', { method: 'POST' })).status, 405);
+  assert.equal((await fetch(url + '/api/refresh-announcements')).status, 404);
+  assert.equal((await fetch(url + '/api/refresh-announcements', { method: 'POST' })).status, 404);
+});
+
+test('auto plans use the CDN catalog, fall back to the snapshot and skip fetching for explicit lists', async t => {
+  const original = globalThis.fetch;
+  const calls = [];
+  const notice = { id: 'cdn', postedAt: '2026-12-01T06:13:50Z', resetAt: '2026-12-02T00:00:00Z',
+    sourceUrl: 'https://x.com/thsottiaux/status/2127647342405054646', status: 'scheduled' };
+  let respond = () => Response.json([notice]);
+  t.mock.method(globalThis, 'fetch', (path, options) => {
+    if (path === url + '/api/plan') return original(path, options);
+    calls.push(String(path));
+    return respond();
+  });
+  const snapshot = minute('2026-12-01T18:42');
+  const input = { ...example, snapshot, cards: [], short: null, resetMode: 'auto',
+    long: { end: snapshot + 10080, remaining: 0 },
+    subscription: { ...example.subscription, end: snapshot + 1440, renew: false, graceDays: 0 } };
+  assert.equal((await solve(input)).effectiveResets[0].announcementId, 'cdn');
+  assert.deepEqual((await solve({ ...input, resetMode: 'explicit' })).effectiveResets, []);
+  assert.deepEqual(calls, [url + '/reset-announcements.json']);
+  for (respond of [() => Response.json([]), () => Response.json({}), () => new Response(null, { status: 503 }), () => { throw Error('offline'); }]) {
+    assert.equal((await solve(input)).effectiveResets[0].announcementId, '2127647342405054646');
+  }
+  assert.equal(calls.length, 5);
+});

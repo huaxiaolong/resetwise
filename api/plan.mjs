@@ -56,7 +56,30 @@ async function readRequest(request) {
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw invalid(); }
 }
 
-async function effectiveResets(input) {
+// Never forward client headers or use an incoming Host to choose the CDN endpoint.
+function catalogOrigin(request) {
+  if (process.env.VERCEL_ENV === 'production') {
+    return 'https://' + (process.env.VERCEL_PROJECT_PRODUCTION_URL || 'codex-resetwise.vercel.app');
+  }
+  if (process.env.VERCEL_ENV || process.env.VERCEL) {
+    if (!process.env.VERCEL_URL) throw Error('Missing deployment URL');
+    return 'https://' + process.env.VERCEL_URL;
+  }
+  const local = new URL(request.url);
+  if (local.hostname !== '127.0.0.1') throw Error('Missing announcement origin');
+  return local.origin;
+}
+
+async function planCatalog(request) {
+  try {
+    return await upcomingResets.load(catalogOrigin(request));
+  } catch {
+    const snapshot = new URL('../data/reset-announcements.snapshot.json', import.meta.url);
+    return JSON.parse(await readFile(snapshot, 'utf8')).rows;
+  }
+}
+
+async function effectiveResets(input, request) {
   const { resets, snapshot, resetMode = resets.length ? 'explicit' : 'auto' } = input;
   requireInput(resetMode === 'explicit' || resetMode === 'auto');
   const byMinute = new Map();
@@ -74,7 +97,7 @@ async function effectiveResets(input) {
     }
   }
   if (resetMode === 'auto' && byMinute.size < MAX_RESETS) {
-    const catalog = JSON.parse(await readFile(new URL('../public/reset-announcements.json', import.meta.url), 'utf8'));
+    const catalog = await planCatalog(request);
     for (const reset of upcomingResets(catalog, snapshot)) {
       if (ids.has(reset.announcementId) || byMinute.has(reset.at)) continue;
       byMinute.set(reset.at, reset);
@@ -84,7 +107,7 @@ async function effectiveResets(input) {
   return [...byMinute.values()];
 }
 
-async function inputForPlan(input) {
+async function inputForPlan(input, request) {
   requireInput(object(input));
   const { snapshot, mode, hours, subscription, tierChange, long, short, card, cards, resets, timeZone } = input;
   requireInput(typeof timeZone === 'string' && timeZone.length < 100 && /^[a-z][a-z\d_+/-]*$/i.test(timeZone));
@@ -129,7 +152,7 @@ async function inputForPlan(input) {
   }
   requireInput(object(card) && typeof card.restart === 'boolean', 'card-preserve');
   requireInput(Array.isArray(cards) && Array.isArray(resets));
-  const selectedResets = await effectiveResets(input);
+  const selectedResets = await effectiveResets(input, request);
   checkPlanningSize(cards, selectedResets);
 
   return {
@@ -200,10 +223,10 @@ function* prepareChoices({ input, result, signature: parent }, jobs) {
   return null;
 }
 
-async function operationFor(body) {
+async function operationFor(body, request) {
   requireInput(object(body));
   if (body.operation === 'plan') {
-    const input = await inputForPlan(body.input);
+    const input = await inputForPlan(body.input, request);
     return { input, search: planner.planReset(input), result: plan => withToken(input, plan) };
   }
   requireInput(['choices', 'describe', 'move', 'windows'].includes(body.operation));
@@ -296,7 +319,7 @@ export default {
   async fetch(request) {
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...headers, Allow: 'POST' } });
     try {
-      return streamResult(await operationFor(await readRequest(request)), request.signal);
+      return streamResult(await operationFor(await readRequest(request), request), request.signal);
     } catch (error) {
       return Response.json(calculationError(error), { status: error.status ?? 500, headers });
     }

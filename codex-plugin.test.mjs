@@ -183,7 +183,8 @@ test('keeps prefill links public when planning against a local service', async t
 
   process.env.RESETWISE_BASE_URL = origin;
   const local = await first(input);
-  assert.equal(request.mock.calls[1].arguments[0], origin + '/api/plan');
+  const posts = request.mock.calls.filter(call => call.arguments[1]?.method === 'POST');
+  assert.equal(posts[1].arguments[0], origin + '/api/plan');
   assert.equal(local.context.origin, origin);
   assert.equal(local.url, hosted.url);
 });

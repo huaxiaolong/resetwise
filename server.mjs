@@ -3,6 +3,9 @@ import { createServer as createHTTPServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
+import { collectAnnouncements } from './reset-collector.mjs';
+import { publishHistory } from './reset-history.mjs';
+import announcements from './api/announcements.mjs';
 import plan from './api/plan.mjs';
 
 const assets = new Map([
@@ -16,11 +19,10 @@ const assets = new Map([
   ['/i18n.js', ['i18n.js', 'text/javascript; charset=utf-8']],
   ['/chart-scale.js', ['chart-scale.js', 'text/javascript; charset=utf-8']],
   ['/reset-catalog.js', ['reset-catalog.js', 'text/javascript; charset=utf-8']],
-  ['/reset-announcements.json', ['reset-announcements.json', 'application/json; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
 ]);
 
-async function servePlan(incoming, outgoing, url) {
+async function serveAPI(handler, incoming, outgoing, url) {
   const connection = new AbortController();
   outgoing.once('close', () => connection.abort());
   const request = new Request(url, {
@@ -28,7 +30,7 @@ async function servePlan(incoming, outgoing, url) {
     body: incoming.method === 'POST' ? Readable.toWeb(incoming, { strategy: { highWaterMark: 1 } }) : undefined,
     duplex: 'half',
   });
-  const response = await plan.fetch(request);
+  const response = await handler.fetch(request);
   if (connection.signal.aborted) return;
   outgoing.writeHead(response.status, Object.fromEntries(response.headers));
   outgoing.flushHeaders();
@@ -37,10 +39,18 @@ async function servePlan(incoming, outgoing, url) {
 }
 
 export function createServer() {
+  const ready = publishHistory({ build: true });
   return createHTTPServer(async (request, response) => {
     try {
+      await ready;
       const url = new URL(request.url, 'http://127.0.0.1');
-      if (url.pathname === '/api/plan') return await servePlan(request, response, url);
+      if (url.pathname === '/api/plan') {
+        const localURL = new URL('/api/plan', 'http://127.0.0.1:' + request.socket.localPort);
+        return await serveAPI(plan, request, response, localURL);
+      }
+      if (url.pathname === '/reset-announcements.json' || url.pathname === '/api/announcements') {
+        return await serveAPI(announcements, request, response, url);
+      }
       const asset = assets.get(url.pathname);
       if (!asset) return response.writeHead(404).end();
       if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -62,6 +72,19 @@ export function createServer() {
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const server = createServer();
   server.listen(Number(process.env.RESETWISE_PORT ?? 3000), '127.0.0.1', () => {
+    if (process.env.RESETWISE_AUTO_REFRESH === '1') {
+      const update = async () => {
+        try {
+          const added = await publishHistory({ collect: collectAnnouncements });
+          console.log('Added reset announcements:', added);
+        } catch (error) {
+          console.error('Announcement refresh failed', error.message);
+        } finally {
+          setTimeout(update, 900_000).unref();
+        }
+      };
+      update();
+    }
     console.log(`Resetwise http://127.0.0.1:${server.address().port}/`);
   });
 }
