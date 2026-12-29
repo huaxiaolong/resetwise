@@ -115,8 +115,11 @@
 
   function showFields(id, enabled) {
     const element = get(id);
-    element.hidden = !enabled;
-    for (const field of element.querySelectorAll('input, select')) field.disabled = !enabled;
+    const hidden = !enabled;
+    if (element.hidden !== hidden) element.hidden = hidden;
+    for (const field of element.querySelectorAll('input, select')) {
+      if (field.disabled !== hidden) field.disabled = hidden;
+    }
   }
 
   function syncShortToggle(switching) {
@@ -866,13 +869,16 @@
     const gap = 5;
     let right = ticks[0].offsetWidth + gap;
     const limit = width - ticks.at(-1).offsetWidth - gap;
-    for (const tick of ticks.slice(1, -1)) {
-      tick.hidden = false;
+    // Keep hidden labels measurable and finish all layout reads before writing.
+    const middle = ticks.slice(1, -1);
+    const widths = middle.map(tick => tick.offsetWidth);
+    middle.forEach((tick, index) => {
       const center = Number(tick.dataset.position) * width / 100;
-      const half = tick.offsetWidth / 2;
-      tick.hidden = center - half < right || center + half > limit;
-      if (!tick.hidden) right = center + half + gap;
-    }
+      const half = widths[index] / 2;
+      const hidden = center - half < right || center + half > limit;
+      tick.style.visibility = hidden ? 'hidden' : '';
+      if (!hidden) right = center + half + gap;
+    });
   }
 
   function placeChartTooltip(anchorElement = chartTipAnchor) {
@@ -1186,11 +1192,12 @@
     const sameDay = dateAt(start).toDateString() === dateAt(end).toDateString();
     const labelAt = at => start === end ? dateLabel(at) : (sameDay ? clockFormat : dayFormat).format(dateAt(at));
     const seen = new Set([labelAt(start), labelAt(end)]);
-    const anchors = periods.flatMap(period => [period.start, period.end]);
+    const anchors = new Set(periods.flatMap(period => [period.start, period.end]));
     const ticks = [start];
-    for (const at of anchors.sort((left, right) => left - right)) {
+    for (const at of [...anchors].sort((left, right) => left - right)) {
+      if (at <= start || at >= end) continue;
       const label = labelAt(at);
-      if (at > start && at < end && !seen.has(label)) {
+      if (!seen.has(label)) {
         seen.add(label);
         ticks.push(at);
       }

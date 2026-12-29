@@ -433,16 +433,22 @@
     return options;
   }
 
+  const minuteOfHour = time => ((time % 60) + 60) % 60;
+
+  // With instantaneous spending, the order of events (including ties) determines
+  // the score. All moving clocks advance by whole hours from one of these anchors.
+  function clockAnchors(model, seed, times) {
+    const anchors = new Set();
+    for (const time of [seed.at, seed.longDue, seed.shortDue, model.end, ...times]) {
+      if (Number.isFinite(time)) anchors.add(minuteOfHour(time));
+    }
+    for (const segment of model.segments) anchors.add(minuteOfHour(segment.at));
+    return anchors;
+  }
+
   function nextCandidates(model, seed, cards, from) {
     if (model.rate !== Infinity) return time => time;
-    const anchors = new Set();
-    const minute = time => ((time % 60) + 60) % 60;
-    for (const time of [seed.at, seed.longDue, seed.shortDue, model.end, from,
-      ...cards.flatMap(card => [card.until, card.from]), ...model.segments.map(segment => segment.at)]) {
-      if (Number.isFinite(time)) anchors.add(minute(time));
-    }
-    // Usage is instantaneous. Clocks add whole hours, so between fixed minute-of-hour
-    // anchors only the order (including ties) of the card minutes can affect a score.
+    const anchors = clockAnchors(model, seed, [from, ...cards.flatMap(card => [card.until, card.from])]);
     const chosen = new Set(anchors);
     for (const at of anchors) {
       for (let offset = 1; offset <= cards.length && !anchors.has((at + offset) % 60); offset++) {
@@ -454,7 +460,7 @@
       while (!chosen.has((at + offset) % 60)) offset++;
       return offset;
     });
-    return time => time + steps[minute(time)];
+    return time => time + steps[minuteOfHour(time)];
   }
 
   function betterPlan(total, count, best, useAll) {
@@ -727,13 +733,23 @@
     const move = moves[index];
     const { at } = move;
     const { lower, upper } = moveBounds(model, seed, moves, index, rule);
+    const anchors = model.rate === Infinity
+      ? clockAnchors(model, seed, moves.filter(other => other !== move).map(other => other.at))
+      : null;
     let start = at;
     let end = at;
+    let checked = 0;
     for (const direction of [-1, 1]) {
       for (let time = at + direction; time >= lower && time <= upper; time += direction) {
         move.at = time;
-        if ((time - at) % 512 === 0) yield;
+        if (++checked % 512 === 0) yield;
         if (!matchesTarget(replay(model, seed, moves, rule), total)) break;
+        // Between adjacent anchors one replay covers the whole open interval.
+        // Check the anchor itself separately, since simultaneous events can differ.
+        if (anchors && !anchors.has(minuteOfHour(time))) {
+          const limit = direction < 0 ? lower : upper;
+          while (time !== limit && !anchors.has(minuteOfHour(time + direction))) time += direction;
+        }
         if (direction < 0) start = time;
         else end = time;
       }

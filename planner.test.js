@@ -1689,3 +1689,23 @@ test('joint drop windows match exhaustive minute-by-minute schedules throughout 
     }
   }
 });
+
+test('keeps exact drop boundaries around five-hour cycles and an off-hour announcement', () => {
+  const input = withCards([start + 790], {
+    subscription: { end: start + 800, channel: 'web' },
+    long: { end: start + 6 * DAY, remaining: 100 },
+    short: { amount: 25, remaining: 100, end: null },
+    resets: [{ at: start + 347 }],
+  });
+  const plan = finish(planReset(input));
+  const range = (from, to) => ({ start: start + from, end: start + to });
+  assert.equal(plan.total, 125);
+  assert.deepEqual(finish(cardWindows(input, plan, 1)), [
+    range(1, 46), range(301, 346), range(348, 499), range(648, 789),
+  ]);
+  assert.deepEqual(finish(cardWindows(input, plan, 1, { allowQuotaChange: true })), [
+    range(1, 346), range(348, 789),
+  ]);
+  const moved = finish(moveCard(input, plan, 1, start + 430));
+  assert.deepEqual(moved.cards[0].window, range(348, 499));
+});
