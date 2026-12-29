@@ -16,7 +16,7 @@
 - `reset-announcements.<版本>.json` 保存合并结果。版本取自 Git 公告内容摘要。Git 修正后，新部署读取新版本，旧部署无法覆盖新版本。仍有部署使用的文件需保留。
 - 构建时生成 `data/reset-announcements.snapshot.json` 并打包进函数。Blob 不可用时，构建仍可用 Git 公告生成快照。公告接口读取合并文件失败时返回快照。规划 API 访问公告接口失败时也会使用快照。快照不含部署后才抓到的公告。
 - [Git 文件](../data/reset-announcements.json) 保留原有历史，可补录漏报或纠错。同一来源优先使用 Git 中的全部记录，支持一帖多次重置。同一 ID 后续发布的改期和撤回保留此前的快照历史。同一分钟的多条预告沿用原有规则，只计一次。
-- [采集器](../reset-collector.mjs) 从 [Codex Reset Alerts](https://t.me/s/codexresetalerts) 和 [AI Resets](https://ai-resets.com/) 提取候选链接。每次最多检查近三天最新的六条未知帖子。通过 FxTwitter 核对账号 ID、用户名、帖子 ID 和发帖时间。仅接受已支持的明确句型，按美西日期换算今天或明天的 PST/PDT 时刻。忽略第三方概率估计。模糊时间、未识别句型、改期和撤回需人工核实。
+- [采集器](../reset-collector.mjs) 从 [Codex Reset Alerts](https://t.me/s/codexresetalerts) 和 [AI Resets](https://ai-resets.com/) 提取候选链接。每次最多检查近三天最新的六条未知帖子。通过 FxTwitter 核对账号 ID、用户名、帖子 ID 和发帖时间。仅接受已支持的明确句型，按美西日期换算今天或明天的 PST/PDT 时刻。原帖时间优先。若原帖明确今天或明天重置但没写时刻，采用同一帖对应的 Telegram 截止时间（UTC）或 AI Resets 参考时间（北京时间），标注「预计」并参与规划。一个来源即可，两个来源时间冲突时跳过。预计时间须落在对应的美西日期内，允许截止到次日零点。单独的概率预测、未识别句型、改期和撤回需人工核实。
 
 ### 启用抓取
 

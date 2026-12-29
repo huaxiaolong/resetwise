@@ -106,3 +106,53 @@ test('tolerates one unavailable discovery site and reports total outages', async
     now, fetchImpl: (url, init) => url.includes('fxtwitter') ? down() : options.fetchImpl(url, init),
   }), /verif/i);
 });
+
+const reply = {
+  id: '2137714741552595054', postedAt: '2026-12-29T00:58:05Z',
+  text: '@mgeorgi We will reset again tomorrow',
+};
+const telegram = (id, time = 'Dec 30, 08:00') =>
+  `<div class="tgme_widget_message_text js-message_text">93% chance of another Codex reset by ${time} UTC<br/><a href="${link(id)}">X</a></div>`;
+const radar = (id, time = '12月30日 16:00') =>
+  `<div class="signal-watch-summary"><span>参考时间 ${time} 左右</span></div><div class="signal-evidence is-tibo"><a href="${link(id)}">X</a></div>`;
+
+function fromPages(tg, ai, post = reply) {
+  const options = fixture(post);
+  return collectAnnouncements([], {
+    now: Date.parse(post.postedAt) + 1000,
+    fetchImpl: (url, init) => url.includes('fxtwitter') ? options.fetchImpl(url, init)
+      : new Response(url.includes('t.me/') ? tg : ai),
+  });
+}
+
+test('uses a linked estimate from either source for a verified untimed reply', async () => {
+  const tg = telegram(reply.id), ai = radar(reply.id);
+  for (const pages of [[tg, ''], ['', ai], [tg, ai]]) {
+    const [notice] = await fromPages(...pages);
+    assert.equal(notice?.resetAt, '2026-12-30T08:00:00Z');
+    assert.equal(notice.precision, 'approximate');
+    assert.equal(notice.text, reply.text);
+    assert.equal(notice.sourceUrl, link(reply.id));
+  }
+  const [exact] = await fromPages(tg, ai, { ...reply, text: reply.text + ' at 4pm PST.' });
+  assert.equal(exact.resetAt, '2026-12-30T00:00:00Z');
+  assert.equal(exact.precision, 'exact');
+});
+
+test('keeps estimates scoped to the post and rejects conflicts, wrong days and ambiguous statements', async () => {
+  const tg = telegram(reply.id);
+  const bare = `<a href="${link(reply.id)}">X</a>`;
+  assert.deepEqual(await fromPages(telegram(latest.id) + bare, radar(latest.id) + bare), []);
+  assert.deepEqual(await fromPages(tg, radar(reply.id, '12月30日 15:00')), []);
+  assert.deepEqual(await fromPages(telegram(reply.id, 'Dec 31, 08:00'), ''), []);
+  for (const text of ['We might reset tomorrow', 'We will reset again tomorrow?', 'Reset tomorrow at 4pm', 'No reset tomorrow']) {
+    assert.deepEqual(await fromPages(tg, '', { ...reply, text }), []);
+  }
+});
+
+test('resolves a yearless January estimate across New Year', async () => {
+  const postedAt = '2026-12-31T01:00:00Z';
+  const id = String(BigInt(Date.parse(postedAt) - 1288834974657) << 22n);
+  const [notice] = await fromPages(telegram(id, 'Jan 1, 08:00'), radar(id, '1月1日 16:00'), { ...reply, postedAt, id });
+  assert.equal(notice?.resetAt, '2027-01-01T08:00:00Z');
+});
