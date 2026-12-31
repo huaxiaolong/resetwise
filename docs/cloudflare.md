@@ -20,6 +20,11 @@
 
 Wrangler 发布 `public/`，并[自动配置](https://developers.cloudflare.com/workers/wrangler/configuration/#automatic-provisioning) KV 绑定 `ANNOUNCEMENTS`。构建使用的 Cloudflare 令牌需有部署 Worker 和管理 KV 的权限。复杂规划可能超出免费套餐的 [CPU 限制](https://developers.cloudflare.com/workers/platform/limits/)，上线前请用实际卡片组合验证。
 
+## 部署排查
+
+- 手动部署成功但推送没有触发构建时，检查 Worker 的设置 → 构建。若显示 Git 帐户已断开，点击管理，在 GitHub 的 Cloudflare Workers and Pages 应用中确认授权列表包含 `huaxiaolong/resetwise`。公开仓库能被读取，仍可能缺少推送事件授权。保存后用下一次推送核对生产构建的提交号。
+- 首次部署失败后，如果 Wrangler 提示 `resetwise-announcements` 已存在，先核实该命名空间属于此项目。在 Worker 的设置 → 绑定中添加 KV 命名空间，变量名填 `ANNOUNCEMENTS`，选择已有命名空间后重试构建。无需删除原有数据。
+
 ## 公告与迁移
 
 [定时任务](https://developers.cloudflare.com/workers/configuration/cron-triggers/)按 UTC 每 15 分钟运行一次。首次配置可能需要 15 分钟生效。只有定时任务写入 KV。网页和规划 API 读取时将 KV 自动记录与 Git 公告合并，Git 修正优先。KV 不可用时返回 Git 公告。不同区域可能短暂读到不同版本。
