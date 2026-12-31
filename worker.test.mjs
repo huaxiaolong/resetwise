@@ -42,3 +42,14 @@ test('invalid KV data falls back to Git and prevents scheduled overwrites', asyn
   const response = await worker.fetch(new Request('https://example.org/api/announcements'), { ANNOUNCEMENTS: kv });
   assert.deepEqual(await response.json(), manual);
 });
+
+test('old Worker links redirect to Pages while API paths stay on the Worker', async () => {
+  for (const path of ['/', '/index.html', '/zh/codex-reset-cards.html']) {
+    const response = await worker.fetch(new Request('https://example.org' + path + '?plan=123'), {});
+    assert.equal(response.status, 307);
+    assert.equal(response.headers.get('Location'), 'https://codex-resetwise.pages.dev' + path + '?plan=123');
+  }
+  for (const path of ['/app.js', '/api/unknown', '/worker.mjs']) {
+    assert.equal((await worker.fetch(new Request('https://example.org' + path), {})).status, 404);
+  }
+});

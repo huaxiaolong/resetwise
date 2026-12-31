@@ -4,7 +4,7 @@
 
 Find when to use your Codex reset cards and compare how much quota you can use if you renew, change plans, or let your subscription expire.
 
-[**Open the calculator**](https://codex-resetwise.vercel.app/) · [Reset card guide](https://codex-resetwise.vercel.app/codex-reset-cards.html) · [简体中文](README.zh-CN.md)
+[**Open the calculator**](https://codex-resetwise.pages.dev/) · [Reset card guide](https://codex-resetwise.pages.dev/codex-reset-cards) · [简体中文](README.zh-CN.md)
 
 </div>
 
@@ -18,7 +18,7 @@ Find when to use your Codex reset cards and compare how much quota you can use i
 - **Adjust a card on the timeline.** Select a card and drag it to another available window. By default, moves preserve the projected total. Turn on **Allow lower quota** to explore more times.
 - **Fit your limits and schedule.** Account for weekly quotas, optional 5-hour windows, and up to three announced resets. Use Healthy mode to plan around your waking hours.
 
-Personal plans include applicable reset announcements. You can check the source post on X and edit the estimated time. The website and Codex skill share the same [announcement history](https://codex-resetwise.vercel.app/reset-announcements.json).
+Personal plans include applicable reset announcements. You can check the source post on X and edit the estimated time. See the Cloudflare site’s [announcement history](https://codex-resetwise.pages.dev/reset-announcements.json).
 
 ## Codex skill
 
@@ -41,7 +41,7 @@ node --test
 
 Tested with Node.js 24.
 
-For [Cloudflare Workers](docs/cloudflare.md), connect GitHub to Workers Builds. Use Worker name `resetwise`, production branch `main`, build command `node --test`, and deploy command `npx wrangler deploy`. Set the runtime secret `RESETWISE_PLAN_SECRET` before using the planner. Cron collects announcements every 15 minutes and stores them in Workers KV.
+For [Cloudflare](docs/cloudflare.md), connect both Pages (website) and Workers Builds (API) to GitHub. Each deploys independently on pushes to `main`. Use Worker name `resetwise`, production branch `main`, build command `node --test`, and deploy command `npx wrangler deploy`. Set the runtime secret `RESETWISE_PLAN_SECRET` before using the planner. Cron collects announcements every 15 minutes and stores them in Workers KV.
 
 Vercel serves `public/` and runs the planner through `api/plan.mjs`. When deploying multiple instances, set the same randomly generated `RESETWISE_PLAN_SECRET` on each server to sign and verify plan tokens.
 

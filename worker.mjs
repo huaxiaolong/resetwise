@@ -36,8 +36,11 @@ export default {
     const load = () => catalog(env.ANNOUNCEMENTS);
     switch (url.pathname) {
       case '/':
-        url.pathname = '/index.html';
-        return env.ASSETS.fetch(new Request(url, request));
+      case '/index.html':
+      case '/codex-reset-cards.html':
+      case '/zh/codex-reset-cards.html':
+        if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 });
+        return Response.redirect('https://codex-resetwise.pages.dev' + url.pathname + url.search, 307);
       case '/api/plan':
         if (!env.RESETWISE_PLAN_SECRET) return new Response('Missing RESETWISE_PLAN_SECRET', { status: 503 });
         return handlePlan(request, load);

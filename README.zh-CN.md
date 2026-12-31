@@ -4,7 +4,7 @@
 
 计算 Codex 重置卡什么时候用，并比较续订、换档或到期不续订时的预计可用额度。
 
-[**打开计算器**](https://codex-resetwise.vercel.app/) · [重置卡使用指南](https://codex-resetwise.vercel.app/zh/codex-reset-cards.html) · [English](README.md)
+[**打开计算器**](https://codex-resetwise.pages.dev/) · [重置卡使用指南](https://codex-resetwise.pages.dev/zh/codex-reset-cards) · [English](README.md)
 
 </div>
 
@@ -18,7 +18,7 @@
 - **在时间线上调整用卡。** 选中一张卡，拖到其他可用时段。默认保持预计总额度。打开「允许降低额度」可比较更多时段。
 - **纳入额度规则和作息。** 可设置周额度、5 小时窗口和最多 3 条自动重置公告。健康模式按可用时段规划。
 
-个人方案会预填适用的自动重置预告，可查看 X 原帖并修改预计时间。网页和 Skill 使用同一份[公告历史](https://codex-resetwise.vercel.app/reset-announcements.json)。
+个人方案会预填适用的自动重置预告，可查看 X 原帖并修改预计时间。查看 Cloudflare 站点的[公告历史](https://codex-resetwise.pages.dev/reset-announcements.json)。
 
 ## 在 Codex 中使用 Skill
 
@@ -41,7 +41,7 @@ node --test
 
 已在 Node.js 24 上验证。
 
-[Cloudflare Workers 部署](docs/cloudflare.md)使用 Workers Builds 直连 GitHub。推送到 `main` 后自动测试并部署。Cron 每 15 分钟抓取公告，自动记录保存在 Workers KV。
+[Cloudflare 部署](docs/cloudflare.md)使用 Pages 托管网页，Workers 提供 API。推送到 `main` 后两者独立构建并发布。Cron 每 15 分钟抓取公告，自动记录保存在 Workers KV。
 
 Vercel 发布 `public/` 并通过 `api/plan.mjs` 运行规划器。多实例部署时，在服务端为各实例设置同一个随机的 `RESETWISE_PLAN_SECRET`，用于签名和验证方案令牌。
 
