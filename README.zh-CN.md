@@ -31,15 +31,17 @@ Skill 默认把规划输入发到 Resetwise 线上服务计算。安装后可直
 Skill 会读取剩余额度和重置卡。按提示补充订阅到期时间及缺失的卡片信息。iOS 订阅按预计 3 天宽限期计算，可指定其他天数。拿到方案后，可以在 Codex 里继续找预计总额度相同的安排，也可以打开预填链接，在网页上拖动卡片。
 
 <details>
-<summary>本地开发、测试与 Vercel 部署</summary>
+<summary>本地开发、测试与部署</summary>
 
-运行 `node server.mjs` 启动开发服务，再打开[本地网页](http://127.0.0.1:3000/)。测试 Skill 时，可在它的运行环境中设置 `RESETWISE_BASE_URL=http://127.0.0.1:3000` 来连接本地服务。
+先运行 `npm ci` 安装依赖。运行 `node server.mjs` 启动开发服务，再打开[本地网页](http://127.0.0.1:3000/)。测试 Skill 时，可在它的运行环境中设置 `RESETWISE_BASE_URL=http://127.0.0.1:3000` 来连接本地服务。
 
 ```sh
 node --test
 ```
 
-网页和测试可直接用 Node.js 运行，已在 Node.js 24 上验证。
+已在 Node.js 24 上验证。
+
+[Cloudflare Workers 部署](docs/cloudflare.md)使用 Workers Builds 直连 GitHub。推送到 `main` 后自动测试并部署。Cron 每 15 分钟抓取公告，自动记录保存在 Workers KV。
 
 Vercel 发布 `public/` 并通过 `api/plan.mjs` 运行规划器。多实例部署时，在服务端为各实例设置同一个随机的 `RESETWISE_PLAN_SECRET`，用于签名和验证方案令牌。
 

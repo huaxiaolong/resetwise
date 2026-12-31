@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "resetwise",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat", "fetch_redirect_error"],
+  "assets": {
+    "directory": "./public",
+    "html_handling": "none",
+    "binding": "ASSETS"
+  },
+  "kv_namespaces": [{ "binding": "ANNOUNCEMENTS" }],
+  "triggers": { "crons": ["*/15 * * * *"] }
+}

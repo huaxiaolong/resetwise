@@ -6,3 +6,5 @@ node_modules/
 coverage/
 
 /data/reset-announcements.*.json*
+/.wrangler/
+.dev.vars*

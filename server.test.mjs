@@ -316,7 +316,7 @@ test('keeps each concurrent request in its own time zone through DST and monthly
     const previous = process.env.TZ;
     process.env.TZ = input.timeZone;
     try {
-      const search = planner.planReset(input);
+      const search = planner.planReset({ ...input, timeZone: undefined });
       let step;
       do { step = search.next(); } while (!step.done);
       return step.value;

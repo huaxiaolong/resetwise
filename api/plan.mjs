@@ -79,7 +79,7 @@ async function planCatalog(request) {
   }
 }
 
-async function effectiveResets(input, request) {
+async function effectiveResets(input, loadCatalog) {
   const { resets, snapshot, resetMode = resets.length ? 'explicit' : 'auto' } = input;
   requireInput(resetMode === 'explicit' || resetMode === 'auto');
   const byMinute = new Map();
@@ -97,7 +97,7 @@ async function effectiveResets(input, request) {
     }
   }
   if (resetMode === 'auto' && byMinute.size < MAX_RESETS) {
-    const catalog = await planCatalog(request);
+    const catalog = await loadCatalog();
     for (const reset of upcomingResets(catalog, snapshot)) {
       if (ids.has(reset.announcementId) || byMinute.has(reset.at)) continue;
       byMinute.set(reset.at, reset);
@@ -107,7 +107,7 @@ async function effectiveResets(input, request) {
   return [...byMinute.values()];
 }
 
-async function inputForPlan(input, request) {
+async function inputForPlan(input, loadCatalog) {
   requireInput(object(input));
   const { snapshot, mode, hours, subscription, tierChange, long, short, card, cards, resets, timeZone } = input;
   requireInput(typeof timeZone === 'string' && timeZone.length < 100 && /^[a-z][a-z\d_+/-]*$/i.test(timeZone));
@@ -152,7 +152,7 @@ async function inputForPlan(input, request) {
   }
   requireInput(object(card) && typeof card.restart === 'boolean', 'card-preserve');
   requireInput(Array.isArray(cards) && Array.isArray(resets));
-  const selectedResets = await effectiveResets(input, request);
+  const selectedResets = await effectiveResets(input, loadCatalog);
   checkPlanningSize(cards, selectedResets);
 
   return {
@@ -223,10 +223,10 @@ function* prepareChoices({ input, result, signature: parent }, jobs) {
   return null;
 }
 
-async function operationFor(body, request) {
+async function operationFor(body, loadCatalog) {
   requireInput(object(body));
   if (body.operation === 'plan') {
-    const input = await inputForPlan(body.input, request);
+    const input = await inputForPlan(body.input, loadCatalog);
     return { input, search: planner.planReset(input), result: plan => withToken(input, plan) };
   }
   requireInput(['choices', 'describe', 'move', 'windows'].includes(body.operation));
@@ -256,25 +256,19 @@ async function operationFor(body, request) {
   return { input, search: planner.describeAlternative(input, result, action, candidate), result: plan => withToken(input, plan) };
 }
 
-function nextBatch(search, timeZone, deadline) {
-  const previous = process.env.TZ;
-  if (previous !== timeZone) process.env.TZ = timeZone;
-  try {
-    // Only advance the synchronous generator while the request time zone is installed.
-    let now = performance.now();
-    const yieldAt = now + 12;
-    while (now < deadline) {
-      const step = search.next();
-      now = performance.now();
-      if (now >= deadline) break;
-      if (step.done || step.value !== undefined) return step;
-      if (now >= yieldAt) return { done: false };
-    }
-    throw new RequestError(503, '计算超时，请缩小规划范围后重试。');
-  } finally {
-    if (previous === undefined) delete process.env.TZ;
-    else if (previous !== timeZone) process.env.TZ = previous;
+function nextBatch(search, deadline) {
+  const yieldAt = performance.now() + 12;
+  // Workers advance the clock only after I/O. Bound synchronous work there too.
+  for (let count = 0; count < 128; count++) {
+    if (performance.now() >= deadline) break;
+    const step = search.next();
+    const now = performance.now();
+    if (now >= deadline) break;
+    if (step.done || step.value !== undefined) return step;
+    if (now >= yieldAt) return { done: false };
   }
+  if (performance.now() < deadline) return { done: false };
+  throw new RequestError(503, '计算超时，请缩小规划范围后重试。');
 }
 
 function calculationError(error) {
@@ -285,7 +279,7 @@ function calculationError(error) {
   return { message: '计算服务暂时不可用，请重试。' };
 }
 
-function streamResult({ input, search, result }, signal) {
+function streamResult({ search, result }, signal) {
   const encode = new TextEncoder();
   const frame = (type, value) => encode.encode(JSON.stringify({ type, value }) + '\n');
   const deadline = performance.now() + SEARCH_BUDGET;
@@ -294,7 +288,7 @@ function streamResult({ input, search, result }, signal) {
     async pull(controller) {
       try {
         while (!cancelled && !signal.aborted) {
-          const step = nextBatch(search, input.timeZone, deadline);
+          const step = nextBatch(search, deadline);
           if (step.done) {
             controller.enqueue(frame('result', result(step.value)));
             break;
@@ -315,13 +309,15 @@ function streamResult({ input, search, result }, signal) {
   return new Response(stream, { headers: { ...headers, 'Content-Type': 'application/x-ndjson; charset=utf-8' } });
 }
 
+export async function handlePlan(request, loadCatalog) {
+  if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...headers, Allow: 'POST' } });
+  try {
+    return streamResult(await operationFor(await readRequest(request), loadCatalog), request.signal);
+  } catch (error) {
+    return Response.json(calculationError(error), { status: error.status ?? 500, headers });
+  }
+}
+
 export default {
-  async fetch(request) {
-    if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...headers, Allow: 'POST' } });
-    try {
-      return streamResult(await operationFor(await readRequest(request), request), request.signal);
-    } catch (error) {
-      return Response.json(calculationError(error), { status: error.status ?? 500, headers });
-    }
-  },
+  fetch: request => handlePlan(request, () => planCatalog(request)),
 };

@@ -19,6 +19,12 @@
     return subscription.end + (subscription.channel === 'ios' ? Math.round(subscription.graceDays * DAY) : 0);
   }
 
+  function localDate(input, at) {
+    if (!input.timeZone) return new Date(at * MINUTE);
+    const { TZDateMini } = require('@date-fns/tz');
+    return new TZDateMini(at * MINUTE, input.timeZone);
+  }
+
   function schedule(input, start, end, interruption) {
     const points = new Map();
     function point(at) {
@@ -46,7 +52,7 @@
     } else {
       const [open, close] = input.hours;
       const overnight = close < open;
-      const day = new Date(start * MINUTE);
+      const day = localDate(input, start);
       day.setHours(0, 0, 0, 0);
       for (let midnight = day.getTime() / MINUTE; midnight < end; midnight = day.getTime() / MINUTE) {
         day.setDate(day.getDate() + 1);
@@ -62,7 +68,7 @@
         const until = Math.min(next, end);
         let from = null;
         for (let at = Math.max(midnight, start); at < until; at++) {
-          const local = new Date(at * MINUTE);
+          const local = localDate(input, at);
           const minute = local.getHours() * 60 + local.getMinutes();
           const active = overnight ? minute >= open || minute < close : minute >= open && minute < close;
           if (active && from === null) from = at;
@@ -401,7 +407,7 @@
       'billing-day', '请填写 1 至 31 日。');
     function renewedTermEnd(at, day) {
       if (days != null) return at + days * DAY;
-      const date = new Date(at * MINUTE);
+      const date = localDate(input, at);
       const nextMonth = date.getMonth() + 1;
       const monthEnd = new Date(0);
       monthEnd.setUTCFullYear(date.getFullYear(), nextMonth + 1, 0);

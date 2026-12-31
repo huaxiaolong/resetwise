@@ -31,15 +31,17 @@ The skill sends planning inputs to the hosted Resetwise planner by default. You 
 The skill reads your remaining quota and reset cards. Provide your subscription expiry and any missing card details when prompted. For iOS subscriptions, the estimated grace period defaults to 3 days and can be adjusted. Once you have a plan, ask Codex for another schedule with the same projected total, or open the prefilled link to drag cards on the timeline.
 
 <details>
-<summary>Local development, tests, and Vercel deployment</summary>
+<summary>Local development, tests, and deployment</summary>
 
-Run the development server with `node server.mjs` and open [the local site](http://127.0.0.1:3000/). To test the skill against this server, set `RESETWISE_BASE_URL=http://127.0.0.1:3000` in the skill's environment.
+Install dependencies with `npm ci`. Run the development server with `node server.mjs` and open [the local site](http://127.0.0.1:3000/). To test the skill against this server, set `RESETWISE_BASE_URL=http://127.0.0.1:3000` in the skill's environment.
 
 ```sh
 node --test
 ```
 
-The website and tests run with Node.js alone and have been verified on Node.js 24.
+Tested with Node.js 24.
+
+For [Cloudflare Workers](docs/cloudflare.md), connect GitHub to Workers Builds. Use Worker name `resetwise`, production branch `main`, build command `node --test`, and deploy command `npx wrangler deploy`. Set the runtime secret `RESETWISE_PLAN_SECRET` before using the planner. Cron collects announcements every 15 minutes and stores them in Workers KV.
 
 Vercel serves `public/` and runs the planner through `api/plan.mjs`. When deploying multiple instances, set the same randomly generated `RESETWISE_PLAN_SECRET` on each server to sign and verify plan tokens.
 

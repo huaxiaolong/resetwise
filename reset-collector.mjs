@@ -12,7 +12,10 @@ function published(id) {
 }
 
 async function read(url, fetchImpl) {
-  const response = await fetchImpl(url, { signal: AbortSignal.timeout(4000), redirect: 'error' });
+  const response = await fetchImpl(url, {
+    headers: { 'User-Agent': 'Resetwise/1.0 (+https://github.com/huaxiaolong/resetwise)' },
+    signal: AbortSignal.timeout(4000), redirect: 'error',
+  });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response;
 }
@@ -112,7 +115,10 @@ async function verify(id, now, fetchImpl, estimates) {
 export async function collectAnnouncements(known, { fetchImpl = fetch, now = Date.now() } = {}) {
   const pages = await Promise.allSettled(sources.map(url => discover(url, fetchImpl)));
   const ids = new Set(pages.flatMap(page => page.value?.ids ?? []));
-  if (!ids.size) throw new Error('Could not discover Tibo posts from either source');
+  if (!ids.size) {
+    const reasons = pages.map(page => page.reason?.message ?? 'no links');
+    throw new Error('Could not discover Tibo posts from either source: ' + reasons.join(', '));
+  }
   const seen = new Set(known.flatMap(record => [record.id, record.sourceUrl]));
   const candidates = [...ids].filter(id => !seen.has(id) && !seen.has(sourceUrl(id)) &&
     published(id) <= now && published(id) >= now - 3 * day).sort().slice(-6);
@@ -120,7 +126,7 @@ export async function collectAnnouncements(known, { fetchImpl = fetch, now = Dat
   const results = await Promise.allSettled(candidates.map(id =>
     verify(id, now, fetchImpl, estimates.filter(item => item.id === id))));
   if (results.length && results.every(result => result.status === 'rejected')) {
-    throw new Error('Could not verify any candidate Tibo posts');
+    throw new Error('Could not verify any candidate Tibo posts: ' + results[0].reason.message);
   }
   return results.map(result => result.value).filter(Boolean);
 }
