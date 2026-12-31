@@ -67,8 +67,8 @@ test('serves the page and its assets, with the planner and server files outside 
 });
 
 test('serves the canonical calculator, crawl directives, and reciprocal guide translations', async () => {
-  const site = 'https://codex-resetwise.vercel.app';
-  const guides = { en: '/codex-reset-cards.html', 'zh-Hans': '/zh/codex-reset-cards.html' };
+  const site = 'https://codex-resetwise.pages.dev';
+  const guides = { en: '/codex-reset-cards', 'zh-Hans': '/zh/codex-reset-cards' };
   const robots = await fetch(url + '/robots.txt');
   assert.equal(robots.status, 200);
   assert.match(robots.headers.get('content-type'), /^text\/plain\b/);
@@ -85,11 +85,11 @@ test('serves the canonical calculator, crawl directives, and reciprocal guide tr
     assert.equal(page.status, 200);
     const html = await page.text();
     assert.ok(html.includes(`<link rel="canonical" href="${site}/">`));
-    assert.ok(html.includes(`href="${guides['zh-Hans']}"`));
+    assert.ok(html.includes(`href="${guides['zh-Hans']}.html"`));
     assert.match(html, /<h1\b[^>]*>Codex /);
   }
   for (const path of Object.values(guides)) {
-    const page = await fetch(url + path);
+    const page = await fetch(url + path + '.html');
     assert.equal(page.status, 200);
     assert.match(page.headers.get('content-type'), /^text\/html\b/);
     const html = await page.text();

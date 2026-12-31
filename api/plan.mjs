@@ -59,7 +59,7 @@ async function readRequest(request) {
 // Never forward client headers or use an incoming Host to choose the CDN endpoint.
 function catalogOrigin(request) {
   if (process.env.VERCEL_ENV === 'production') {
-    return 'https://' + (process.env.VERCEL_PROJECT_PRODUCTION_URL || 'codex-resetwise.vercel.app');
+    return 'https://' + (process.env.VERCEL_PROJECT_PRODUCTION_URL || 'codex-resetwise.pages.dev');
   }
   if (process.env.VERCEL_ENV || process.env.VERCEL) {
     if (!process.env.VERCEL_URL) throw Error('Missing deployment URL');

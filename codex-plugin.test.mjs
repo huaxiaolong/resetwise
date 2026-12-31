@@ -6,7 +6,7 @@ import { buildInput, first, more, normalizeUsage } from './codex-plugin/skills/p
 
 const ms = value => Date.parse(value + '+08:00');
 const minute = value => ms(value) / 60_000;
-const publicOrigin = 'https://codex-resetwise.vercel.app';
+const publicOrigin = 'https://codex-resetwise.pages.dev';
 const snapshot = '2026-11-21T09:00';
 const weekly = { windowDurationMins: 10_080, usedPercent: 14, resetsAt: ms('2026-11-27T09:00') / 1000 };
 const short = { windowDurationMins: 300, usedPercent: 0, resetsAt: null };

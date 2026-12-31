@@ -37,7 +37,7 @@ Wrangler 发布 `worker.mjs`，并[自动配置](https://developers.cloudflare.c
 
 [定时任务](https://developers.cloudflare.com/workers/configuration/cron-triggers/)按 UTC 每 15 分钟运行一次。首次配置可能需要 15 分钟生效。只有定时任务写入 KV。网页和规划 API 读取时将 KV 自动记录与 Git 公告合并，Git 修正优先。KV 不可用时返回 Git 公告。不同区域可能短暂读到不同版本。
 
-Cloudflare 不会导入 Vercel Blob 中的历史。切换前请核对旧站公告，将需要保留且 Git 缺失的记录补入 `data/reset-announcements.json`。现有 Vercel 部署、域名和插件默认地址保持不变。插件可用 `RESETWISE_BASE_URL` 指向新站。
+Cloudflare 不会导入 Vercel Blob 中的历史。切换前请核对旧站公告，将需要保留且 Git 缺失的记录补入 `data/reset-announcements.json`。插件默认通过 `https://codex-resetwise.pages.dev` 请求规划 API，预填链接和公告历史也使用此地址。本地联调可设置 `RESETWISE_BASE_URL=http://127.0.0.1:3000`，分享链接仍指向 Pages。
 
 ## 本地验证
 

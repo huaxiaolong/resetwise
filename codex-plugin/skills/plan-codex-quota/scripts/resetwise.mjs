@@ -123,13 +123,13 @@ export function buildInput(usage, settings = {}) {
   } };
 }
 
-const hostedOrigin = 'https://codex-resetwise.vercel.app';
+const hostedOrigin = 'https://codex-resetwise.pages.dev';
 
 function siteOrigin(value = process.env.RESETWISE_BASE_URL ?? hostedOrigin) {
   const site = new URL(value);
   if (site.origin === hostedOrigin
     || (site.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(site.hostname))) return site.origin;
-  throw new Error('Use the Resetwise Vercel site or a local Resetwise server.');
+  throw new Error('Use the Resetwise Pages site or a local Resetwise server.');
 }
 
 async function request(origin, operation) {

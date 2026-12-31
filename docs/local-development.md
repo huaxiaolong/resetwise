@@ -28,20 +28,20 @@ Cloudflare 的存储和定时任务见 [Workers 部署](cloudflare.md)。下文�
 
 1. 为 Vercel 生产环境连接一个私有 Blob 存储。将 `BLOB_READ_WRITE_TOKEN` 仅用于服务端，勿写入网页或 Git。保留 Vercel 系统环境变量，构建和运行环境须能识别 `VERCEL_ENV=production`。预览部署只使用 Git 公告。
 2. 运行 `npm ci` 安装依赖。Vercel 按 `vercel.json` 运行 `node build-announcements.mjs` 并发布 `public/`。没有配置 Blob 时仍可使用 Git 公告。
-3. [Vercel Schedules](https://vercel.com/docs/schedules/quickstart) 每 15 分钟计划调用私有函数 `api/refresh-announcements`。Hobby 的调度浮动窗口为 15 分钟。打开 Observability → Schedules，选择 `refresh-announcements`，用 Run Schedule 试运行。查看执行记录和新增数量，再核对[线上合并结果](https://codex-resetwise.vercel.app/reset-announcements.json)。并发版本冲突时保留已写入的版本，下一轮重试。
+3. [Vercel Schedules](https://vercel.com/docs/schedules/quickstart) 每 15 分钟计划调用私有函数 `api/refresh-announcements`。Hobby 的调度浮动窗口为 15 分钟。打开 Observability → Schedules，选择 `refresh-announcements`，用 Run Schedule 试运行。查看执行记录和新增数量，再核对该 Vercel 部署的 `/reset-announcements.json`。并发版本冲突时保留已写入的版本，下一轮重试。
 
 在 Schedules 中可停用任务，已有自动记录仍参与合并。若自动文件损坏，先备份并核对内容，再恢复上次有效版本。损坏期间用 Git 补录。
 
 ### 验证公告缓存
 
-网页请求本站的 `/reset-announcements.json`。规划 API 请求相同路径，生产环境使用 `VERCEL_PROJECT_PRODUCTION_URL`，缺省时使用 `codex-resetwise.vercel.app`。预览环境使用 `VERCEL_URL`，本地使用开发服务的实际端口。
+网页请求本站的 `/reset-announcements.json`。规划 API 请求相同路径，生产环境使用 `VERCEL_PROJECT_PRODUCTION_URL`，缺省时回退到 `codex-resetwise.pages.dev`。预览环境使用 `VERCEL_URL`，本地使用开发服务的实际端口。
 
 浏览器每次请求都重新验证。Vercel CDN 缓存公告 900 秒，不另外延长过期内容的服务时间。定时抓取和 CDN 缓存各有自己的周期。抓取完成后，已缓存的旧公告还可能显示近 15 分钟。[CDN 按区域提供缓存](https://vercel.com/docs/caching/cdn-cache)，不同域名和区域可能分别回源。缓存不能保证全球每 15 分钟只读一次 Blob，也不能保证始终在[免费额度](https://vercel.com/docs/vercel-blob/usage-and-pricing)内。
 
-部署后从同一网络连续运行两次以下命令，检查响应中的 [`x-vercel-cache`](https://vercel.com/docs/headers/response-headers#x-vercel-cache)。`HIT` 表示命中缓存，首次请求可能为 `MISS`。本地 HTTP 服务无法验证 Vercel CDN 命中情况。
+将 `VERCEL_PROJECT_PRODUCTION_URL` 设为待测 Vercel 项目的生产域名（不含协议）。部署后从同一网络连续运行两次以下命令，检查响应中的 [`x-vercel-cache`](https://vercel.com/docs/headers/response-headers#x-vercel-cache)。`HIT` 表示命中缓存，首次请求可能为 `MISS`。本地 HTTP 服务无法验证 Vercel CDN 命中情况。
 
 ```sh
-curl --silent --show-error --dump-header - --output /dev/null https://codex-resetwise.vercel.app/reset-announcements.json
+curl --silent --show-error --dump-header - --output /dev/null "https://${VERCEL_PROJECT_PRODUCTION_URL}/reset-announcements.json"
 ```
 
 ### Git 补录与修正
