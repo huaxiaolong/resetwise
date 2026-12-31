@@ -9,8 +9,8 @@ const MAX_CARDS = 16;
 const MAX_RESETS = 3;
 const SEARCH_BUDGET = 5_000;
 const DAY = 1440;
-// shortcut: 本地单进程使用随机密钥，部署多个实例时需设置同一个 RESETWISE_PLAN_SECRET。
-const signingKey = process.env.RESETWISE_PLAN_SECRET || randomBytes(32);
+// Workers 禁止在模块加载时生成随机数。本地单进程在首次签名时生成备用密钥。
+let localKey;
 const headers = { 'Cache-Control': 'no-store' };
 
 class RequestError extends Error {
@@ -174,7 +174,10 @@ async function inputForPlan(input, loadCatalog) {
   };
 }
 
-const signature = data => createHmac('sha256', signingKey).update(data).digest();
+function signature(data) {
+  const key = process.env.RESETWISE_PLAN_SECRET || (localKey ??= randomBytes(32));
+  return createHmac('sha256', key).update(data).digest();
+}
 
 function seal(value) {
   const data = Buffer.from(JSON.stringify(value)).toString('base64url');
